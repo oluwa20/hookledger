@@ -16,6 +16,7 @@ services:
       ConnectionStrings__Queue: "UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://azurite"
       Webhooks__Stripe__SigningSecret: ${STRIPE_WEBHOOK_SECRET:-}
       Webhooks__LemonSqueezy__SigningSecret: ${LEMONSQUEEZY_WEBHOOK_SECRET:-}
+      Admin__ApiKey: ${ADMIN_API_KEY:-}
     depends_on:
       - sqlserver
       - azurite
@@ -24,6 +25,7 @@ services:
     build:
       context: .
       dockerfile: src/HookLedger.Worker/Dockerfile
+    restart: on-failure
     environment:
       DOTNET_ENVIRONMENT: Development
       ConnectionStrings__Ledger: "Server=sqlserver,1433;Database=HookLedger;User Id=sa;Password=${SQL_SA_PASSWORD};TrustServerCertificate=True"

@@ -4,8 +4,8 @@ A small .NET 10 service that makes payment webhooks safe to trust.
 It verifies Stripe and Lemon Squeezy signatures, ignores duplicates,
 puts out-of-order events back in order, and keeps a ledger you can replay.
 
-> Status: block 2 of 10. Webhook intake works end to end: signatures are
-> checked, every event is stored once, and retries are recognised. Processing,
+> Status: block 3 of 10. Events are verified, stored once, queued, and applied
+> to a payment ledger in a safe order, with replay for anything that failed.
 > CI/CD and the Azure deployment land over the next blocks; see the roadmap.
 
 ## Why
@@ -48,6 +48,40 @@ check the signature over those exact bytes, and store the event once.
 - **Duplicates:** checked first, then enforced by a unique index on
   (provider, event id), so two retries racing each other still store one row.
 
+## Processing and ordering
+
+After intake stores an event, it puts the event's id on a Storage queue. The
+worker reads the queue and applies the event to a `Payments` table.
+
+- **Order doesn't matter.** A refund that arrives before its charge is parked
+  and retried with backoff (1, 2, 4 ... minutes, up to an hour). When the charge
+  is applied, anything parked for that payment is applied straight after it.
+- **Same result in any order.** Refund events carry the running total refunded,
+  so the ledger keeps the larger figure; an older partial refund arriving late
+  can't lower it. A second "paid" for the same payment changes nothing.
+- **Nothing gets lost.** If the queue is down when an event arrives, the event
+  is still stored and the provider gets its success. A sweep every 30 seconds
+  picks up events that were never queued and parked events that are due.
+- **Poison messages stop.** A message that fails five times marks its event
+  `Failed` instead of looping forever.
+- **Concurrent workers are safe.** Each payment row has a concurrency token, so
+  two workers can't overwrite each other; the loser's message is retried.
+
+Handled events: Stripe `charge.succeeded`, `charge.refunded`,
+`charge.dispute.created`; Lemon Squeezy `order_created`, `order_refunded`.
+Anything else is kept as received and marked `Ignored`.
+
+### Admin endpoints
+
+Send the key from `Admin:ApiKey` in an `X-Admin-Key` header. With no key set,
+these endpoints return 404. (Block 9 replaces the key with Entra ID.)
+
+| Endpoint | Use |
+| --- | --- |
+| `GET /admin/payments/{provider}/{paymentRef}` | A payment's state and every event behind it |
+| `GET /admin/events?status=parked` | Recent events, by status |
+| `POST /admin/events/{id}/replay` | Send an event back through processing |
+
 ## Stack
 
 .NET 10, ASP.NET Core minimal APIs, EF Core, Azure Container Apps,
@@ -61,7 +95,7 @@ Needs the .NET 10 SDK and Docker Desktop.
 ```bash
 cp .env.example .env          # then set your own local password and signing secrets
 docker compose up --build     # API on http://localhost:8080, creates the database
-dotnet test                   # unit and integration tests
+dotnet test                   # all tests; the container tests need Docker running
 ```
 
 To send real test events, use the Stripe CLI
@@ -87,16 +121,18 @@ free tier can auto-pause.
 ```text
 src/HookLedger.Api      intake and query endpoints
 src/HookLedger.Worker   queue consumer and ordering logic
-src/HookLedger.Data     EF Core ledger, migrations, dedupe
-src/HookLedger.Domain   events, signature checks, parsers; no framework code
-tests/                  unit and integration tests
+src/HookLedger.Data     EF Core ledger, migrations, queue, processing
+src/HookLedger.Domain   events, signatures, parsers, payment rules; no framework code
+tests/HookLedger.UnitTests         rules, signatures and parsers
+tests/HookLedger.IntegrationTests  the API on in-memory SQLite, queue faked
+tests/HookLedger.ContainerTests    SQL Server and Azurite via Testcontainers
 ```
 
 ## Roadmap
 
 - [x] Block 1: solution skeleton, Dockerfiles, local stack
 - [x] Block 2: webhook intake with signature checks and dedupe
-- [ ] Block 3: queue processing, ordering, replay, Testcontainers tests
+- [x] Block 3: queue processing, ordering, replay, Testcontainers tests
 - [ ] Block 4: GitHub Actions CI, image pushed to GHCR
 - [ ] Block 5: Bicep infrastructure with what-if on pull requests
 - [ ] Block 6: first deploy to Azure with OIDC

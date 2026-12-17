@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Worker">
   <ItemGroup>
     <ProjectReference Include="..\HookLedger.Domain\HookLedger.Domain.csproj" />
+    <ProjectReference Include="..\HookLedger.Data\HookLedger.Data.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />

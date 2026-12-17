@@ -20,6 +20,7 @@ public static partial class WebhookEndpoints
         string provider,
         HttpRequest request,
         WebhookLedger ledger,
+        IWebhookNotifier notifier,
         IOptions<WebhookOptions> options,
         TimeProvider clock,
         ILogger<WebhookLedger> logger,
@@ -100,11 +101,25 @@ public static partial class WebhookEndpoints
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var outcome = await ledger.RecordAsync(evt, cancellationToken).ConfigureAwait(false);
-        Log.Recorded(logger, paymentProvider, evt.ProviderEventId, evt.EventType, outcome);
+        var result = await ledger.RecordAsync(evt, cancellationToken).ConfigureAwait(false);
+        Log.Recorded(logger, paymentProvider, evt.ProviderEventId, evt.EventType, result.Outcome);
 
-        var response = new { status = outcome == RecordOutcome.Recorded ? "accepted" : "duplicate", key = evt.IdempotencyKey };
-        return outcome == RecordOutcome.Recorded
+        if (result.Outcome == RecordOutcome.Recorded)
+        {
+            try
+            {
+                await notifier.EnqueueAsync(result.Id, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The event is safely stored. The worker's sweep finds pending events that were never queued,
+                // so the provider still gets a success and doesn't need to retry.
+                Log.EnqueueFailed(logger, ex, result.Id);
+            }
+        }
+
+        var response = new { status = result.Outcome == RecordOutcome.Recorded ? "accepted" : "duplicate", key = evt.IdempotencyKey };
+        return result.Outcome == RecordOutcome.Recorded
             ? Results.Accepted(value: response)
             : Results.Ok(response);
     }
@@ -140,6 +155,9 @@ public static partial class WebhookEndpoints
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "{Provider} webhook rejected: {Reason}")]
         public static partial void Rejected(ILogger logger, PaymentProvider provider, SignatureResult reason);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Event {WebhookId} stored but not queued; the sweep will pick it up")]
+        public static partial void EnqueueFailed(ILogger logger, Exception exception, long webhookId);
 
         [LoggerMessage(Level = LogLevel.Error, Message = "{Provider} webhook refused: no signing secret configured")]
         public static partial void SecretMissing(ILogger logger, PaymentProvider provider);

@@ -21,6 +21,22 @@ public class ReceivedWebhook
 
     public required string RawPayload { get; set; }
 
+    public WebhookStatus Status { get; set; } = WebhookStatus.Pending;
+
+    /// <summary>The payment this event touches, filled in when the worker reads it.</summary>
+    public string? PaymentRef { get; set; }
+
+    public int Attempts { get; set; }
+
+    public DateTimeOffset? NextAttemptAt { get; set; }
+
+    public DateTimeOffset? ProcessedAt { get; set; }
+
+    public string? LastError { get; set; }
+
+    public WebhookEvent ToEvent() =>
+        new(Provider, ProviderEventId, EventType, CustomerRef, OccurredAt, ReceivedAt, RawPayload);
+
     public static ReceivedWebhook From(WebhookEvent evt)
     {
         ArgumentNullException.ThrowIfNull(evt);

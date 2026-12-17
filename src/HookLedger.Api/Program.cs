@@ -6,9 +6,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks();
-builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.Configure<WebhookOptions>(builder.Configuration.GetSection(WebhookOptions.SectionName));
-builder.Services.AddLedger(builder.Configuration.GetConnectionString("Ledger"));
+builder.Services.AddLedger(builder.Configuration);
 
 var app = builder.Build();
 
@@ -24,9 +23,10 @@ if (app.Configuration.GetValue<bool>("Ledger:MigrateOnStartup"))
 // Liveness only. It never touches the database, so Azure SQL's free tier can auto-pause.
 app.MapHealthChecks("/healthz");
 
-app.MapGet("/", () => Results.Ok(new { service = "HookLedger", status = "block 2: webhook intake" }));
+app.MapGet("/", () => Results.Ok(new { service = "HookLedger", status = "block 3: processing and replay" }));
 
 app.MapWebhookEndpoints();
+app.MapAdminEndpoints();
 
 await app.RunAsync();
 

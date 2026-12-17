@@ -9,16 +9,18 @@ public enum RecordOutcome
     Duplicate,
 }
 
+public sealed record RecordResult(RecordOutcome Outcome, long Id);
+
 /// <summary>Writes verified events to the ledger, once each.</summary>
 public sealed class WebhookLedger(LedgerDbContext db)
 {
-    public async Task<RecordOutcome> RecordAsync(WebhookEvent evt, CancellationToken cancellationToken)
+    public async Task<RecordResult> RecordAsync(WebhookEvent evt, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(evt);
 
-        if (await ExistsAsync(evt, cancellationToken).ConfigureAwait(false))
+        if (await FindIdAsync(evt, cancellationToken).ConfigureAwait(false) is { } existing)
         {
-            return RecordOutcome.Duplicate;
+            return new RecordResult(RecordOutcome.Duplicate, existing);
         }
 
         var row = ReceivedWebhook.From(evt);
@@ -27,23 +29,25 @@ public sealed class WebhookLedger(LedgerDbContext db)
         try
         {
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            return RecordOutcome.Recorded;
+            return new RecordResult(RecordOutcome.Recorded, row.Id);
         }
         catch (DbUpdateException)
         {
             // Another delivery of the same event won the race to insert.
             db.Entry(row).State = EntityState.Detached;
-            if (await ExistsAsync(evt, cancellationToken).ConfigureAwait(false))
+            if (await FindIdAsync(evt, cancellationToken).ConfigureAwait(false) is { } winner)
             {
-                return RecordOutcome.Duplicate;
+                return new RecordResult(RecordOutcome.Duplicate, winner);
             }
 
             throw;
         }
     }
 
-    private Task<bool> ExistsAsync(WebhookEvent evt, CancellationToken cancellationToken) =>
-        db.ReceivedWebhooks.AnyAsync(
-            w => w.Provider == evt.Provider && w.ProviderEventId == evt.ProviderEventId,
-            cancellationToken);
+    private async Task<long?> FindIdAsync(WebhookEvent evt, CancellationToken cancellationToken) =>
+        await db.ReceivedWebhooks
+            .Where(w => w.Provider == evt.Provider && w.ProviderEventId == evt.ProviderEventId)
+            .Select(w => (long?)w.Id)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
 }

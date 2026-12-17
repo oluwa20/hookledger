@@ -6,6 +6,7 @@
     <Project Path="src/HookLedger.Worker/HookLedger.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/HookLedger.ContainerTests/HookLedger.ContainerTests.csproj" />
     <Project Path="tests/HookLedger.IntegrationTests/HookLedger.IntegrationTests.csproj" />
     <Project Path="tests/HookLedger.UnitTests/HookLedger.UnitTests.csproj" />
   </Folder>

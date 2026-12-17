@@ -20,6 +20,9 @@ public sealed class HookLedgerApiFactory : WebApplicationFactory<Program>
     // Test-only values. Real secrets come from user-secrets, .env or Key Vault.
     public const string StripeSecret = "test-stripe-secret";
     public const string LemonSqueezySecret = "test-lemonsqueezy-secret";
+    public const string AdminKey = "test-admin-key";
+
+    public RecordingNotifier Notifier { get; } = new();
 
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
 
@@ -28,12 +31,15 @@ public sealed class HookLedgerApiFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Testing");
         builder.UseSetting("Webhooks:Stripe:SigningSecret", StripeSecret);
         builder.UseSetting("Webhooks:LemonSqueezy:SigningSecret", LemonSqueezySecret);
+        builder.UseSetting("Admin:ApiKey", AdminKey);
 
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<DbContextOptions<LedgerDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<LedgerDbContext>>();
             services.AddDbContext<LedgerDbContext>(options => options.UseSqlite(_connection));
+            services.RemoveAll<IWebhookNotifier>();
+            services.AddSingleton<IWebhookNotifier>(Notifier);
         });
     }
 
