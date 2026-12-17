@@ -4,9 +4,11 @@ A small .NET 10 service that makes payment webhooks safe to trust.
 It verifies Stripe and Lemon Squeezy signatures, ignores duplicates,
 puts out-of-order events back in order, and keeps a ledger you can replay.
 
-> Status: block 3 of 10. Events are verified, stored once, queued, and applied
-> to a payment ledger in a safe order, with replay for anything that failed.
-> CI/CD and the Azure deployment land over the next blocks; see the roadmap.
+[![CI](https://github.com/oluwa20/hookledger/actions/workflows/ci.yml/badge.svg)](https://github.com/oluwa20/hookledger/actions/workflows/ci.yml)
+
+> Status: block 4 of 10. Events are verified, stored once, queued, and applied
+> to a payment ledger in a safe order, and every push is built, tested and
+> packaged by GitHub Actions. The Azure deployment lands over the next blocks.
 
 ## Why
 
@@ -82,6 +84,24 @@ these endpoints return 404. (Block 9 replaces the key with Entra ID.)
 | `GET /admin/events?status=parked` | Recent events, by status |
 | `POST /admin/events/{id}/replay` | Send an event back through processing |
 
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request:
+
+1. **Build and test:** restore, a formatting check, a Release build with
+   warnings as errors, then all tests, including the Testcontainers suite on
+   real SQL Server and Azurite. Coverage is written to the run summary, and
+   the test results and HTML coverage report are kept as an artifact.
+2. **Images:** builds the API and worker images. On `main` only, they are
+   pushed to GitHub Container Registry as
+   `ghcr.io/oluwa20/hookledger-api` and `ghcr.io/oluwa20/hookledger-worker`,
+   tagged with the full commit SHA (and `main`), so a deploy can promote the
+   exact build that was tested.
+
+To protect `main`: Settings > Rules > Rulesets > New branch ruleset, target
+the default branch, require a pull request, require the "Build and test" and
+both "Image" checks, and block force pushes.
+
 ## Stack
 
 .NET 10, ASP.NET Core minimal APIs, EF Core, Azure Container Apps,
@@ -96,6 +116,14 @@ Needs the .NET 10 SDK and Docker Desktop.
 cp .env.example .env          # then set your own local password and signing secrets
 docker compose up --build     # API on http://localhost:8080, creates the database
 dotnet test                   # all tests; the container tests need Docker running
+```
+
+Coverage the same way CI collects it:
+
+```bash
+dotnet tool restore
+dotnet test -c Release --coverage --coverage-output-format cobertura
+dotnet reportgenerator "-reports:tests/**/TestResults/*.cobertura.xml" -targetdir:coverage -reporttypes:Html
 ```
 
 To send real test events, use the Stripe CLI
@@ -133,7 +161,7 @@ tests/HookLedger.ContainerTests    SQL Server and Azurite via Testcontainers
 - [x] Block 1: solution skeleton, Dockerfiles, local stack
 - [x] Block 2: webhook intake with signature checks and dedupe
 - [x] Block 3: queue processing, ordering, replay, Testcontainers tests
-- [ ] Block 4: GitHub Actions CI, image pushed to GHCR
+- [x] Block 4: GitHub Actions CI, image pushed to GHCR
 - [ ] Block 5: Bicep infrastructure with what-if on pull requests
 - [ ] Block 6: first deploy to Azure with OIDC
 - [ ] Block 7: dev and prod environments, migrations job, rollback
