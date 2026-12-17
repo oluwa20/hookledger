@@ -17,3 +17,7 @@ dotnet_sort_system_directives_first = true
 # Test names read as sentences.
 [tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
+
+# EF Core writes these; analyzers skip generated code.
+[src/HookLedger.Data/Migrations/**.cs]
+generated_code = true

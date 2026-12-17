@@ -8,10 +8,14 @@ services:
       dockerfile: src/HookLedger.Api/Dockerfile
     ports:
       - "8080:8080"
+    # SQL Server takes a few seconds to start; the API retries until the migration runs.
+    restart: on-failure
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Ledger: "Server=sqlserver,1433;Database=HookLedger;User Id=sa;Password=${SQL_SA_PASSWORD};TrustServerCertificate=True"
       ConnectionStrings__Queue: "UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://azurite"
+      Webhooks__Stripe__SigningSecret: ${STRIPE_WEBHOOK_SECRET:-}
+      Webhooks__LemonSqueezy__SigningSecret: ${LEMONSQUEEZY_WEBHOOK_SECRET:-}
     depends_on:
       - sqlserver
       - azurite

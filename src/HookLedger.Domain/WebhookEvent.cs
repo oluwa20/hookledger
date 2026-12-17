@@ -2,7 +2,7 @@ namespace HookLedger.Domain;
 
 /// <summary>
 /// A webhook exactly as a provider sent it, before any processing.
-/// Signature checks and storage arrive in block 2.
+/// Built by the provider parsers after the signature is checked.
 /// </summary>
 public sealed record WebhookEvent(
     PaymentProvider Provider,

@@ -1,32 +1,34 @@
-using HookLedger.Domain;
+using HookLedger.Api;
+using HookLedger.Data;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.Configure<WebhookOptions>(builder.Configuration.GetSection(WebhookOptions.SectionName));
+builder.Services.AddLedger(builder.Configuration.GetConnectionString("Ledger"));
 
 var app = builder.Build();
 
 app.UseExceptionHandler();
 
+// Local convenience only. In Azure, migrations run as a separate Container Apps job (block 7).
+if (app.Configuration.GetValue<bool>("Ledger:MigrateOnStartup"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<LedgerDbContext>().Database.MigrateAsync();
+}
+
 // Liveness only. It never touches the database, so Azure SQL's free tier can auto-pause.
 app.MapHealthChecks("/healthz");
 
-app.MapGet("/", () => Results.Ok(new { service = "HookLedger", status = "block 1 skeleton" }));
+app.MapGet("/", () => Results.Ok(new { service = "HookLedger", status = "block 2: webhook intake" }));
 
-// Placeholder: signature checks, dedupe and storage arrive in block 2.
-app.MapPost("/webhooks/{provider}", (string provider) =>
-    Enum.TryParse<PaymentProvider>(provider, ignoreCase: true, out _)
-        ? Results.Problem(
-            title: "Not implemented yet",
-            detail: "Webhook intake is built in block 2.",
-            statusCode: StatusCodes.Status501NotImplemented)
-        : Results.Problem(
-            title: "Unknown provider",
-            detail: $"'{provider}' is not a supported payment provider.",
-            statusCode: StatusCodes.Status404NotFound));
+app.MapWebhookEndpoints();
 
-app.Run();
+await app.RunAsync();
 
 // Lets the integration tests start the app with WebApplicationFactory<Program>.
 public partial class Program;

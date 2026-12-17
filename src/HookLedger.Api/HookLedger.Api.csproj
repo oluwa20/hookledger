@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <UserSecretsId>hookledger-api</UserSecretsId>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\HookLedger.Domain\HookLedger.Domain.csproj" />
+    <ProjectReference Include="..\HookLedger.Data\HookLedger.Data.csproj" />
   </ItemGroup>
 </Project>

@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/HookLedger.Api/HookLedger.Api.csproj" />
+    <Project Path="src/HookLedger.Data/HookLedger.Data.csproj" />
     <Project Path="src/HookLedger.Domain/HookLedger.Domain.csproj" />
     <Project Path="src/HookLedger.Worker/HookLedger.Worker.csproj" />
   </Folder>
