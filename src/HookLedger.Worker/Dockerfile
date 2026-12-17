@@ -1,7 +1,7 @@
 # Build from the repo root: docker build -f src/HookLedger.Worker/Dockerfile .
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-COPY global.json Directory.Build.props ./
+COPY global.json Directory.Build.props .editorconfig ./
 COPY src/HookLedger.Domain/HookLedger.Domain.csproj src/HookLedger.Domain/
 COPY src/HookLedger.Data/HookLedger.Data.csproj src/HookLedger.Data/
 COPY src/HookLedger.Worker/HookLedger.Worker.csproj src/HookLedger.Worker/
