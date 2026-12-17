@@ -53,6 +53,7 @@ jobs:
       - name: Test with coverage
         run: >
           dotnet test -c Release --no-build
+          --results-directory TestResults
           --coverage --coverage-output-format cobertura
           --report-xunit-trx
 
@@ -60,7 +61,7 @@ jobs:
         if: always()
         run: >
           dotnet reportgenerator
-          "-reports:tests/**/TestResults/*.cobertura.xml"
+          "-reports:TestResults/*.cobertura.xml"
           "-targetdir:coverage"
           "-reporttypes:MarkdownSummaryGithub;Html"
           "-assemblyfilters:+HookLedger.*;-*Tests"
@@ -73,7 +74,7 @@ jobs:
         with:
           name: test-results
           path: |
-            tests/**/TestResults/*.trx
+            TestResults/*.trx
             coverage/
           retention-days: 14
 

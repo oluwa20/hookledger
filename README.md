@@ -122,8 +122,8 @@ Coverage the same way CI collects it:
 
 ```bash
 dotnet tool restore
-dotnet test -c Release --coverage --coverage-output-format cobertura
-dotnet reportgenerator "-reports:tests/**/TestResults/*.cobertura.xml" -targetdir:coverage -reporttypes:Html
+dotnet test -c Release --results-directory TestResults --coverage --coverage-output-format cobertura
+dotnet reportgenerator "-reports:TestResults/*.cobertura.xml" -targetdir:coverage -reporttypes:Html
 ```
 
 To send real test events, use the Stripe CLI
