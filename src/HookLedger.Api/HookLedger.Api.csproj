@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\HookLedger.Domain\HookLedger.Domain.csproj" />
+  </ItemGroup>
+</Project>
