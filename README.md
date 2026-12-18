@@ -6,9 +6,10 @@ puts out-of-order events back in order, and keeps a ledger you can replay.
 
 [![CI](https://github.com/oluwa20/hookledger/actions/workflows/ci.yml/badge.svg)](https://github.com/oluwa20/hookledger/actions/workflows/ci.yml)
 
-> Status: block 4 of 10. Events are verified, stored once, queued, and applied
-> to a payment ledger in a safe order, and every push is built, tested and
-> packaged by GitHub Actions. The Azure deployment lands over the next blocks.
+> Status: block 6 of 10. Events are verified, stored once, queued, and applied
+> to a payment ledger in a safe order. Every push is built, tested and
+> packaged by GitHub Actions, and a green build on `main` deploys to Azure
+> Container Apps through Bicep, signed in with OIDC.
 
 ## Why
 
@@ -102,6 +103,30 @@ To protect `main`: Settings > Rules > Rulesets > New branch ruleset, target
 the default branch, require a pull request, require the "Build and test" and
 both "Image" checks, and block force pushes.
 
+## Deploy to Azure
+
+Infrastructure is Bicep in [`infra/`](infra): one resource group per
+environment, with Container Apps for the API and worker, Azure SQL (free
+offer), a Storage queue, Key Vault, Log Analytics and Application Insights.
+One user-assigned managed identity reaches SQL, the queue and Key Vault, so
+the app holds no connection passwords.
+
+- **Deploy** ([`deploy.yml`](.github/workflows/deploy.yml)) runs after CI
+  passes on `main`. It signs in to Azure with OIDC (no stored credential),
+  deploys the Bicep with the image tag CI just pushed, runs migrations as a
+  Container Apps job, then sends a signed test event and waits for the
+  ledger to show it as paid.
+- **What-if** ([`infra-plan.yml`](.github/workflows/infra-plan.yml)) posts
+  the Bicep preview on every pull request that changes `infra/`.
+- **CI** lints and compiles the Bicep on every push.
+- **Scale to zero.** The API scales on HTTP and the worker on queue length.
+  An event parked for later is woken by a hidden queue message timed for when
+  it is due, so the worker doesn't have to stay up to poll.
+
+Both deploy workflows skip themselves until the one-time setup in
+[`docs/azure-setup.md`](docs/azure-setup.md) is done. To remove everything:
+`./scripts/teardown.sh rg-hookledger-dev`.
+
 ## Stack
 
 .NET 10, ASP.NET Core minimal APIs, EF Core, Azure Container Apps,
@@ -154,6 +179,9 @@ src/HookLedger.Domain   events, signatures, parsers, payment rules; no framework
 tests/HookLedger.UnitTests         rules, signatures and parsers
 tests/HookLedger.IntegrationTests  the API on in-memory SQLite, queue faked
 tests/HookLedger.ContainerTests    SQL Server and Azurite via Testcontainers
+infra/                             Bicep: main.bicep and one module per resource
+scripts/                           smoke test and teardown
+docs/azure-setup.md                one-time Azure and GitHub setup
 ```
 
 ## Roadmap
@@ -162,14 +190,15 @@ tests/HookLedger.ContainerTests    SQL Server and Azurite via Testcontainers
 - [x] Block 2: webhook intake with signature checks and dedupe
 - [x] Block 3: queue processing, ordering, replay, Testcontainers tests
 - [x] Block 4: GitHub Actions CI, image pushed to GHCR
-- [ ] Block 5: Bicep infrastructure with what-if on pull requests
-- [ ] Block 6: first deploy to Azure with OIDC
-- [ ] Block 7: dev and prod environments, migrations job, rollback
+- [x] Block 5: Bicep infrastructure with what-if on pull requests
+- [x] Block 6: deploy to Azure with OIDC, migrations job, smoke test
+- [ ] Block 7: dev and prod environments, approvals, rollback
 - [ ] Block 8: OpenTelemetry, App Insights queries and alerts
-- [ ] Block 9: Key Vault, Entra auth to SQL, Dependabot, CodeQL
-- [ ] Block 10: demo, teardown script, write-up
+- [ ] Block 9: Entra ID sign-in for admin endpoints, Dependabot, CodeQL
+- [ ] Block 10: demo and write-up
 
 ## Cost
 
 Designed to run inside Azure free allowances: Container Apps scales to zero,
-Azure SQL uses the free tier with auto-pause, and log ingestion is capped.
+Azure SQL uses the free offer with auto-pause, and log ingestion is capped at
+0.1 GB a day. The setup guide adds a $1 budget alert as a tripwire.

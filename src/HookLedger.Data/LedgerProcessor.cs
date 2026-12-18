@@ -9,6 +9,7 @@ public enum ProcessOutcome
 {
     NotFound,
     AlreadyDone,
+    NotDue,
     Applied,
     Ignored,
     Parked,
@@ -19,12 +20,16 @@ public enum ProcessOutcome
 /// Applies stored events to the payment ledger. Safe to run more than once for the same event:
 /// finished events are skipped and the payment rules give the same result whatever the order.
 /// </summary>
-public sealed class LedgerProcessor(LedgerDbContext db, TimeProvider clock, IOptions<LedgerOptions> options)
+public sealed class LedgerProcessor(LedgerDbContext db, TimeProvider clock, IOptions<LedgerOptions> options, IWebhookNotifier notifier)
 {
     private readonly LedgerOptions _options = options.Value;
 
+    /// <summary>
+    /// Processes one event. A parked event that isn't due yet is left alone, so an early or
+    /// duplicate wake-up message can't use up its retries.
+    /// </summary>
     public Task<ProcessOutcome> ProcessAsync(long webhookId, CancellationToken cancellationToken) =>
-        ProcessOneAsync(webhookId, cancellationToken);
+        ProcessOneAsync(webhookId, force: false, cancellationToken);
 
     /// <summary>Ids the sweep should process now: pending events that were never queued, and parked events that are due.</summary>
     public async Task<IReadOnlyList<long>> FindDueAsync(int take, CancellationToken cancellationToken)
@@ -81,7 +86,7 @@ public sealed class LedgerProcessor(LedgerDbContext db, TimeProvider clock, IOpt
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<ProcessOutcome> ProcessOneAsync(long webhookId, CancellationToken cancellationToken)
+    private async Task<ProcessOutcome> ProcessOneAsync(long webhookId, bool force, CancellationToken cancellationToken)
     {
         var row = await db.ReceivedWebhooks.FindAsync([webhookId], cancellationToken).ConfigureAwait(false);
         if (row is null)
@@ -95,6 +100,10 @@ public sealed class LedgerProcessor(LedgerDbContext db, TimeProvider clock, IOpt
         }
 
         var now = clock.GetUtcNow();
+        if (!force && row.Status == WebhookStatus.Parked && row.NextAttemptAt > now)
+        {
+            return ProcessOutcome.NotDue;
+        }
         row.Attempts++;
 
         PaymentChange? change;
@@ -154,9 +163,36 @@ public sealed class LedgerProcessor(LedgerDbContext db, TimeProvider clock, IOpt
             return ProcessOutcome.Applied;
         }
 
-        return decision.Kind == DecisionKind.Ignore ? ProcessOutcome.Ignored
-            : row.Status == WebhookStatus.Failed ? ProcessOutcome.Failed
-            : ProcessOutcome.Parked;
+        if (decision.Kind == DecisionKind.Ignore)
+        {
+            return ProcessOutcome.Ignored;
+        }
+
+        if (row.Status == WebhookStatus.Failed)
+        {
+            return ProcessOutcome.Failed;
+        }
+
+        await WakeWhenDueAsync(row, now, cancellationToken).ConfigureAwait(false);
+        return ProcessOutcome.Parked;
+    }
+
+    private async Task WakeWhenDueAsync(ReceivedWebhook row, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (!_options.RequeueParked || row.NextAttemptAt is not { } due)
+        {
+            return;
+        }
+
+        try
+        {
+            await notifier.EnqueueAsync(row.Id, due - now, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The event is already saved as parked, and the sweep retries it when it's due,
+            // so a failed wake-up message only means a slower retry.
+        }
     }
 
     // An event that was waiting for this payment can go now, oldest first.
@@ -171,7 +207,7 @@ public sealed class LedgerProcessor(LedgerDbContext db, TimeProvider clock, IOpt
 
         foreach (var id in waiting)
         {
-            await ProcessOneAsync(id, cancellationToken).ConfigureAwait(false);
+            await ProcessOneAsync(id, force: true, cancellationToken).ConfigureAwait(false);
         }
     }
 

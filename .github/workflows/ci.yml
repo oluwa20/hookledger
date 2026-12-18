@@ -78,6 +78,21 @@ jobs:
             coverage/
           retention-days: 14
 
+  bicep:
+    name: Bicep
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      # The Ubuntu runner has the Azure CLI; no Azure sign-in is needed to lint and compile.
+      - name: Lint and compile infra/main.bicep
+        run: |
+          az bicep install
+          az bicep version
+          az bicep lint --file infra/main.bicep
+          az bicep build --file infra/main.bicep --stdout > /dev/null
+
   images:
     name: Image (${{ matrix.app }})
     needs: build-test

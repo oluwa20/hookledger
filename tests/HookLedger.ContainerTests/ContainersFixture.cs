@@ -39,6 +39,8 @@ public sealed class ContainersFixture : IAsyncLifetime
             builder.UseSetting("Ledger:MigrateOnStartup", "true");
             builder.UseSetting("Ledger:PendingGrace", "00:00:00");
             builder.UseSetting("Ledger:ParkBaseDelay", "00:00:00");
+            // With no park delay, a wake-up message would retry at once; these tests drive the sweep instead.
+            builder.UseSetting("Ledger:RequeueParked", "false");
             builder.UseSetting("Webhooks:Stripe:SigningSecret", StripeSecret);
             builder.UseSetting("Admin:ApiKey", AdminKey);
         });

@@ -1,0 +1,60 @@
+name: Infra what-if
+
+# On pull requests that change infra/, preview what the Bicep change would do to dev and post
+# it on the pull request. Skipped until the Azure setup in docs/azure-setup.md is done.
+on:
+  pull_request:
+    paths: [infra/**]
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+jobs:
+  what-if:
+    name: What-if against dev
+    # Pull requests from forks get no OIDC token, so they skip this too.
+    if: vars.AZURE_CLIENT_ID != '' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Secrets are left out on purpose, so the preview never shows or changes them.
+      # The image tag is whatever dev runs now, so app changes in the preview come from Bicep alone.
+      - name: What-if
+        env:
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt
+          current=$(az containerapp show -n ca-hookledger-api-dev -g "$RESOURCE_GROUP" \
+            --query "properties.template.containers[0].image" -o tsv 2>/dev/null | sed 's/.*://' || true)
+          tag=${current:-$PR_SHA}
+          set -o pipefail
+          az deployment group what-if \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infra/main.bicep \
+            --parameters env=dev imageTag="$tag" imagePrefix="ghcr.io/${GITHUB_REPOSITORY,,}" \
+            2>&1 | sed 's/\x1b\[[0-9;]*m//g' | tee what-if.txt
+
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "### Bicep what-if against dev"
+            echo
+            echo '```'
+            head -c 60000 what-if.txt
+            echo '```'
+          } > comment.md
+          gh pr comment "$PR" --body-file comment.md

@@ -68,6 +68,30 @@ public class ProcessingTests(HookLedgerApiFactory factory) : IClassFixture<HookL
     }
 
     [Fact]
+    public async Task Parked_event_queues_a_hidden_wake_up_for_when_it_is_due()
+    {
+        var refund = await PostAsync(Charge("evt_w2", "charge.refunded", "ch_w1", refunded: 500));
+
+        Assert.Equal(ProcessOutcome.Parked, await ProcessAsync(refund));
+
+        var wake = Assert.Single(factory.Notifier.Delayed, d => d.Id == refund);
+        Assert.InRange(wake.Delay, TimeSpan.FromSeconds(55), TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public async Task Early_wake_up_leaves_a_parked_event_alone()
+    {
+        var refund = await PostAsync(Charge("evt_e2", "charge.refunded", "ch_e1", refunded: 500));
+        Assert.Equal(ProcessOutcome.Parked, await ProcessAsync(refund));
+
+        Assert.Equal(ProcessOutcome.NotDue, await ProcessAsync(refund));
+
+        var row = await QueryAsync(db => db.ReceivedWebhooks.SingleAsync(w => w.Id == refund, Ct));
+        Assert.Equal(WebhookStatus.Parked, row.Status);
+        Assert.Equal(1, row.Attempts);
+    }
+
+    [Fact]
     public async Task Processing_the_same_event_twice_does_nothing_the_second_time()
     {
         var id = await PostAsync(Charge("evt_t1", "charge.succeeded", "ch_t1"));

@@ -19,4 +19,10 @@ public sealed class LedgerOptions
 
     /// <summary>A queue message seen this many times is poison: the event is marked failed.</summary>
     public int MaxDequeueCount { get; set; } = 5;
+
+    /// <summary>
+    /// When an event is parked, queue a hidden message that shows up when it is due. In Azure the
+    /// worker scales to zero, so this is what wakes it; the sweep is only a safety net.
+    /// </summary>
+    public bool RequeueParked { get; set; } = true;
 }
