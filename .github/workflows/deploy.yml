@@ -1,8 +1,9 @@
 name: Deploy
 
-# Runs after CI passes on main, and by hand from the Actions tab.
-# It does nothing until the Azure setup in docs/azure-setup.md is done: the job is skipped
-# while the AZURE_CLIENT_ID repository variable is empty.
+# After CI passes on main: deploy to dev, then promote the same image to prod once you approve.
+# Run it by hand with an older commit SHA to roll back on purpose.
+# Nothing runs until the setup in docs/azure-setup.md is done: dev is skipped while the
+# AZURE_CLIENT_ID variable is empty, and prod while AZURE_RESOURCE_GROUP_PROD is empty.
 on:
   workflow_run:
     workflows: [CI]
@@ -11,110 +12,59 @@ on:
   workflow_dispatch:
     inputs:
       image-tag:
-        description: Commit SHA of an image CI already pushed (leave empty for the latest main commit)
+        description: Commit SHA of an image CI already pushed (empty means the latest main commit)
         required: false
 
 concurrency:
-  group: deploy-dev
+  group: deploy
   cancel-in-progress: false
 
 permissions:
   contents: read
-  id-token: write # lets azure/login swap the GitHub OIDC token for an Azure token; no stored password
+  id-token: write
 
 jobs:
-  dev:
-    name: Deploy to dev
+  plan:
+    name: Pick the image
+    # A workflow_run carries the head branch's name only, so a fork's pull request from a branch
+    # called main would match too. Deploy only pushes to this repository's own main.
     if: >-
       vars.AZURE_CLIENT_ID != '' &&
-      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment:
-      name: dev
-      url: ${{ steps.deploy.outputs.api-url }}
-    env:
-      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
-      IMAGE_TAG: ${{ inputs.image-tag || github.event.workflow_run.head_sha || github.sha }}
+    outputs:
+      image-tag: ${{ steps.tag.outputs.image-tag }}
     steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ env.IMAGE_TAG }}
-
-      - name: Check the environment secrets are set
+      - id: tag
         env:
-          STRIPE: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
-          LEMON: ${{ secrets.LEMONSQUEEZY_WEBHOOK_SECRET }}
-          ADMIN: ${{ secrets.ADMIN_API_KEY }}
+          INPUT_TAG: ${{ inputs.image-tag }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          missing=0
-          for name in STRIPE LEMON ADMIN RESOURCE_GROUP; do
-            if [ -z "${!name}" ]; then echo "::error::$name is not set. See docs/azure-setup.md, step 6."; missing=1; fi
-          done
-          exit $missing
+          tag="${INPUT_TAG:-${RUN_SHA:-$GITHUB_SHA}}"
+          if ! [[ "$tag" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Image tag must be a full 40-character commit SHA."
+            exit 1
+          fi
+          echo "image-tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Sign in to Azure with OIDC
-        uses: azure/login@v2
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  dev:
+    needs: plan
+    uses: ./.github/workflows/deploy-env.yml
+    with:
+      environment: dev
+      resource-group: ${{ vars.AZURE_RESOURCE_GROUP }}
+      image-tag: ${{ needs.plan.outputs.image-tag }}
+    secrets: inherit
 
-      - name: Let the Azure CLI add its Container Apps extension
-        run: az config set extension.use_dynamic_install=yes_without_prompt
-
-      - name: Deploy infrastructure and apps (Bicep)
-        id: deploy
-        env:
-          STRIPE: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
-          LEMON: ${{ secrets.LEMONSQUEEZY_WEBHOOK_SECRET }}
-          ADMIN: ${{ secrets.ADMIN_API_KEY }}
-        run: |
-          outputs=$(az deployment group create \
-            --name "hookledger-dev-${GITHUB_RUN_ID}" \
-            --resource-group "$RESOURCE_GROUP" \
-            --template-file infra/main.bicep \
-            --parameters env=dev imageTag="$IMAGE_TAG" \
-              imagePrefix="ghcr.io/${GITHUB_REPOSITORY,,}" \
-              stripeSigningSecret="$STRIPE" \
-              lemonSqueezySigningSecret="$LEMON" \
-              adminApiKey="$ADMIN" \
-            --query properties.outputs --output json)
-          echo "api-url=$(jq -r .apiUrl.value <<<"$outputs")" >> "$GITHUB_OUTPUT"
-          echo "migrate-job=$(jq -r .migrateJobName.value <<<"$outputs")" >> "$GITHUB_OUTPUT"
-
-      - name: Run database migrations (Container Apps job)
-        env:
-          JOB: ${{ steps.deploy.outputs.migrate-job }}
-        run: |
-          execution=$(az containerapp job start -n "$JOB" -g "$RESOURCE_GROUP" --query name -o tsv)
-          echo "Started $execution"
-          for _ in $(seq 1 60); do
-            status=$(az containerapp job execution show -n "$JOB" -g "$RESOURCE_GROUP" \
-              --job-execution-name "$execution" --query properties.status -o tsv)
-            echo "Migration: $status"
-            case "$status" in
-              Succeeded) exit 0 ;;
-              Failed|Stopped|Degraded) echo "::error::Migration job $status. Check its logs in the Azure portal."; exit 1 ;;
-            esac
-            sleep 10
-          done
-          echo "::error::Migration job did not finish in 10 minutes."
-          exit 1
-
-      - name: Smoke test
-        env:
-          API_URL: ${{ steps.deploy.outputs.api-url }}
-          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
-          ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
-        run: ./scripts/smoke-test.sh "$API_URL"
-
-      - name: Summary
-        env:
-          API_URL: ${{ steps.deploy.outputs.api-url }}
-        run: |
-          {
-            echo "### Deployed to dev"
-            echo "- API: $API_URL"
-            echo "- Image tag: \`$IMAGE_TAG\`"
-          } >> "$GITHUB_STEP_SUMMARY"
+  prod:
+    needs: [plan, dev]
+    if: vars.AZURE_RESOURCE_GROUP_PROD != ''
+    uses: ./.github/workflows/deploy-env.yml
+    with:
+      environment: prod
+      resource-group: ${{ vars.AZURE_RESOURCE_GROUP_PROD }}
+      image-tag: ${{ needs.plan.outputs.image-tag }}
+    secrets: inherit

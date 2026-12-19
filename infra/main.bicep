@@ -28,6 +28,9 @@ param lemonSqueezySigningSecret string = ''
 @secure()
 param adminApiKey string = ''
 
+@description('Email for the failed-events alert. Leave empty for no alert (log alerts carry a small monthly charge).')
+param alertEmail string = ''
+
 var suffix = uniqueString(resourceGroup().id)
 var names = {
   identity: 'id-hookledger-${env}'
@@ -64,6 +67,7 @@ module monitoring 'modules/monitoring.bicep' = {
     appInsightsName: names.appInsights
     location: location
     tags: tags
+    alertEmail: alertEmail
   }
 }
 

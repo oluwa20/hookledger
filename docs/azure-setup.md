@@ -1,8 +1,9 @@
 # Azure setup
 
 The Bicep and the pipeline are in the repo, but the Azure side has to be done
-once, by the subscription owner. After these steps, every green CI run on
-`main` deploys to dev by itself.
+once, by the subscription owner. After steps 1 to 7, every green CI run on
+`main` deploys to dev by itself. Step 9 adds prod behind your approval, and is
+best done only when you want to demo it.
 
 Everything below runs in **Azure Cloud Shell (Bash)** at <https://shell.azure.com>,
 which is already signed in, so nothing has to be installed. It takes about
@@ -109,6 +110,10 @@ Then **Settings > Secrets and variables > Actions > Variables**, and add the
 four **repository variables** from step 4: `AZURE_CLIENT_ID`,
 `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`.
 
+Optional: a fifth variable, `ALERT_EMAIL`, turns on an email alert when an
+event is marked failed. Log alert rules carry a small monthly charge, so
+check the Azure Monitor pricing page first, or leave it out.
+
 ## 7. First deploy
 
 **Actions > Deploy > Run workflow** on `main`. It deploys the Bicep, runs the
@@ -136,6 +141,50 @@ curl -H "X-Admin-Key: <your key>" "<API address>/admin/events?status=applied"
 The first request after a quiet spell is slow: the app scales from zero and
 the free database wakes from auto-pause, which can take up to a minute.
 
+## 9. Optional: prod, behind your approval
+
+Prod is a second resource group with the same Bicep. Deploy promotes the image
+that just passed dev, and waits for you to approve it. Keep it torn down
+between demos; the pipeline rebuilds it in minutes.
+
+```bash
+RG_PROD=rg-hookledger-prod
+az group create -n "$RG_PROD" -l "$LOCATION" --tags app=hookledger env=prod
+RG_PROD_ID=$(az group show -n "$RG_PROD" --query id -o tsv)
+az role assignment create --assignee "$APP_ID" --role Contributor --scope "$RG_PROD_ID"
+az role assignment create --assignee "$APP_ID" \
+  --role "Role Based Access Control Administrator" --scope "$RG_PROD_ID"
+
+az ad app federated-credential create --id "$APP_ID" --parameters "{
+  \"name\": \"hookledger-env-prod\",
+  \"issuer\": \"https://token.actions.githubusercontent.com\",
+  \"subject\": \"repo:$REPO:environment:prod\",
+  \"audiences\": [\"api://AzureADTokenExchange\"]
+}"
+```
+
+If you're in a new Cloud Shell session, set `APP_ID`, `REPO` and `LOCATION`
+again first (`APP_ID=$(az ad app list --display-name github-hookledger --query [0].appId -o tsv)`).
+
+On GitHub: **Settings > Environments > New environment**, name it `prod`.
+Tick **Required reviewers** and add yourself, and under **Deployment branches
+and tags** pick **Selected branches** and add `main`. Add the same three
+secrets as dev (use a different `ADMIN_API_KEY`). Last, add the repository
+variable `AZURE_RESOURCE_GROUP_PROD` = `rg-hookledger-prod`. The next deploy
+then stops after dev with a **Review deployments** button for you.
+
+To take prod down after a demo: `./scripts/teardown.sh rg-hookledger-prod`,
+then delete the `AZURE_RESOURCE_GROUP_PROD` variable so deploys stop at dev.
+To bring it back, recreate the group and role assignments above and put the
+variable back.
+
+## 10. Protect main
+
+Now that the repository is public: **Settings > Rules > Rulesets > New branch
+ruleset**. Target the default branch, turn on **Require a pull request before
+merging** and **Require status checks to pass** (add "Build and test", "Bicep"
+and both "Image" checks), and **Block force pushes**.
+
 ## Tearing it down
 
 ```bash
@@ -154,5 +203,7 @@ nothing is left running or reserved.
 | Azure SQL Database | Serverless free offer | Auto-pauses after idle time; stops rather than bills when the free limit is used |
 | Storage account (queue) | Standard LRS | Pennies at this volume; shared keys turned off |
 | Key Vault | Standard | A few secret reads per restart |
-| Log Analytics and Application Insights | Pay as you go | Daily cap of 0.1 GB |
+| Log Analytics and Application Insights | Pay as you go | Daily cap of 0.1 GB, inside the 5 GB a month that's free |
+| Saved queries | | Free; under Logs > Queries > HookLedger |
+| Failed-events alert (only with `ALERT_EMAIL`) | Log alert, every 15 minutes | Small monthly charge, so off by default |
 | User-assigned managed identity | | Signs in to SQL, the queue and Key Vault with no passwords |

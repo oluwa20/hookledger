@@ -5,11 +5,46 @@ It verifies Stripe and Lemon Squeezy signatures, ignores duplicates,
 puts out-of-order events back in order, and keeps a ledger you can replay.
 
 [![CI](https://github.com/oluwa20/hookledger/actions/workflows/ci.yml/badge.svg)](https://github.com/oluwa20/hookledger/actions/workflows/ci.yml)
+[![Deploy](https://github.com/oluwa20/hookledger/actions/workflows/deploy.yml/badge.svg)](https://github.com/oluwa20/hookledger/actions/workflows/deploy.yml)
+[![CodeQL](https://github.com/oluwa20/hookledger/actions/workflows/codeql.yml/badge.svg)](https://github.com/oluwa20/hookledger/actions/workflows/codeql.yml)
 
-> Status: block 6 of 10. Events are verified, stored once, queued, and applied
-> to a payment ledger in a safe order. Every push is built, tested and
-> packaged by GitHub Actions, and a green build on `main` deploys to Azure
-> Container Apps through Bicep, signed in with OIDC.
+**What it shows:** webhook signature checks, idempotency and out-of-order
+handling done properly; tests at three levels including real SQL Server in
+containers; Bicep infrastructure with what-if on pull requests; GitHub Actions
+deploying to Azure Container Apps over OIDC with no stored credentials; a
+prod gate with automatic rollback; managed identity everywhere; and
+OpenTelemetry traces that follow one event from the HTTP request, through the
+queue, to the database. It runs inside Azure's free allowances.
+
+## The demo
+
+[`scripts/demo.sh`](scripts/demo.sh) sends a refund before its charge, then
+the charge, then a retry of the charge. Real output from the local stack:
+
+```text
+1. Refund of $10 arrives first (its charge hasn't been seen yet)
+{"status":"accepted","key":"stripe:evt_demo_1797676451_refund"}  -> HTTP 202
+
+   The worker parks it until the charge exists:
+{ "status": "NotYetSeen",
+  "events": [ { "eventType": "charge.refunded", "status": "Parked", "attempts": 1,
+                "note": "Refund arrived before its payment." } ] }
+
+2. The $25 charge arrives
+{"status":"accepted","key":"stripe:evt_demo_1797676451_charge"}  -> HTTP 202
+
+3. Stripe retries the same charge event
+{"status":"duplicate","key":"stripe:evt_demo_1797676451_charge"}  -> HTTP 200
+
+4. Waiting for the worker...
+{ "status": "PartiallyRefunded", "amountMinor": 2500, "refundedMinor": 1000,
+  "events": [ { "eventType": "charge.refunded",  "status": "Applied", "attempts": 2 },
+              { "eventType": "charge.succeeded", "status": "Applied", "attempts": 1 } ] }
+```
+
+The refund waited, the charge was applied, the parked refund followed it, and
+the retry changed nothing. Against Azure, pass the API address:
+`./scripts/demo.sh https://<api-host>`.
 
 ## Why
 
@@ -26,6 +61,11 @@ Provider -> Intake API (signature check, dedupe on event id)
          -> Worker (orders events per customer, retries, parks early arrivals)
          -> Azure SQL ledger -> Replay and query endpoints
 ```
+
+The full diagram, the path of one event, and how identity and secrets work
+are in [`docs/architecture.md`](docs/architecture.md). Two decisions are
+written up: [Storage queues over Service Bus](docs/decisions/0001-storage-queues-over-service-bus.md)
+and [Container Apps over App Service or Functions](docs/decisions/0002-container-apps.md).
 
 ## Webhook intake
 
@@ -77,7 +117,7 @@ Anything else is kept as received and marked `Ignored`.
 ### Admin endpoints
 
 Send the key from `Admin:ApiKey` in an `X-Admin-Key` header. With no key set,
-these endpoints return 404. (Block 9 replaces the key with Entra ID.)
+these endpoints return 404. (Entra ID sign-in is on the list below.)
 
 | Endpoint | Use |
 | --- | --- |
@@ -98,10 +138,11 @@ these endpoints return 404. (Block 9 replaces the key with Entra ID.)
    `ghcr.io/oluwa20/hookledger-api` and `ghcr.io/oluwa20/hookledger-worker`,
    tagged with the full commit SHA (and `main`), so a deploy can promote the
    exact build that was tested.
+3. **Bicep:** lint and compile on every push.
 
-To protect `main`: Settings > Rules > Rulesets > New branch ruleset, target
-the default branch, require a pull request, require the "Build and test" and
-both "Image" checks, and block force pushes.
+[`codeql.yml`](.github/workflows/codeql.yml) scans the C# code and the
+workflows on every push and weekly, and [Dependabot](.github/dependabot.yml)
+opens grouped weekly updates for NuGet packages, Actions and base images.
 
 ## Deploy to Azure
 
@@ -116,9 +157,14 @@ the app holds no connection passwords.
   deploys the Bicep with the image tag CI just pushed, runs migrations as a
   Container Apps job, then sends a signed test event and waits for the
   ledger to show it as paid.
+- **Build once, promote.** Dev deploys first. Prod gets the same image tag,
+  but only after a required reviewer approves it in the `prod` environment.
+- **Rollback.** If the migration or the smoke test fails, the job puts the
+  previous images back by itself. Deploying an older commit SHA by hand rolls
+  back on purpose. Migrations only add to the schema, so older images keep
+  working. See the [runbook](docs/runbook.md).
 - **What-if** ([`infra-plan.yml`](.github/workflows/infra-plan.yml)) posts
   the Bicep preview on every pull request that changes `infra/`.
-- **CI** lints and compiles the Bicep on every push.
 - **Scale to zero.** The API scales on HTTP and the worker on queue length.
   An event parked for later is woken by a hidden queue message timed for when
   it is due, so the worker doesn't have to stay up to poll.
@@ -126,6 +172,20 @@ the app holds no connection passwords.
 Both deploy workflows skip themselves until the one-time setup in
 [`docs/azure-setup.md`](docs/azure-setup.md) is done. To remove everything:
 `./scripts/teardown.sh rg-hookledger-dev`.
+
+## Observability
+
+The API and worker export OpenTelemetry traces and metrics to Application
+Insights. The queue message carries the W3C trace id, so one trace shows the
+intake request, the queue hop and the ledger write together.
+
+- **Metrics:** `hookledger.webhooks.received` (by provider and result) and
+  `hookledger.events.processed` (by outcome: applied, parked, ignored, failed).
+- **Saved queries** under Logs > Queries > HookLedger: intake by provider and
+  result, each event from intake to ledger with its latency, and worker outcomes.
+- **Alert:** an optional email when an event is marked failed (`ALERT_EMAIL`).
+- **Probes:** `/healthz` (liveness) and `/readyz` (signing secrets loaded).
+  Neither touches the database, so the free Azure SQL tier can auto-pause.
 
 ## Stack
 
@@ -180,8 +240,8 @@ tests/HookLedger.UnitTests         rules, signatures and parsers
 tests/HookLedger.IntegrationTests  the API on in-memory SQLite, queue faked
 tests/HookLedger.ContainerTests    SQL Server and Azurite via Testcontainers
 infra/                             Bicep: main.bicep and one module per resource
-scripts/                           smoke test and teardown
-docs/azure-setup.md                one-time Azure and GitHub setup
+scripts/                           demo, smoke test and teardown
+docs/                              architecture, decisions, Azure setup, runbook
 ```
 
 ## Roadmap
@@ -192,10 +252,16 @@ docs/azure-setup.md                one-time Azure and GitHub setup
 - [x] Block 4: GitHub Actions CI, image pushed to GHCR
 - [x] Block 5: Bicep infrastructure with what-if on pull requests
 - [x] Block 6: deploy to Azure with OIDC, migrations job, smoke test
-- [ ] Block 7: dev and prod environments, approvals, rollback
-- [ ] Block 8: OpenTelemetry, App Insights queries and alerts
-- [ ] Block 9: Entra ID sign-in for admin endpoints, Dependabot, CodeQL
-- [ ] Block 10: demo and write-up
+- [x] Block 7: prod behind an approval, build once and promote, rollback
+- [x] Block 8: OpenTelemetry traces across the queue, saved queries, alert
+- [x] Block 9: Dependabot, CodeQL, architecture diagram, decision records
+- [x] Block 10: demo script, runbook, finished README
+
+## What I'd add next
+
+- Entra ID sign-in for the admin endpoints in place of the shared key.
+- More providers (Paddle, PayPal) behind the same intake.
+- A small page listing parked and failed events with a replay button.
 
 ## Cost
 

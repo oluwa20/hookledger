@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.Diagnostics;
 using Azure.Storage.Queues;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -31,12 +31,18 @@ public sealed partial class WebhookQueueConsumer(
 
         foreach (var message in messages.Value)
         {
-            if (!long.TryParse(message.MessageText, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            if (!QueueMessage.TryParse(message.MessageText, out var id, out var parent))
             {
                 LogBadMessage(logger, message.MessageId);
                 await queue.DeleteMessageAsync(message.MessageId, message.PopReceipt, cancellationToken).ConfigureAwait(false);
                 continue;
             }
+
+            // Continues the trace the intake request started, so one trace shows the whole path.
+            using var activity = HookLedgerTelemetry.Source.StartActivity("process webhook", ActivityKind.Consumer, parent);
+            activity?.SetTag("hookledger.webhook_id", id);
+            activity?.SetTag("messaging.system", "azure_queue");
+            activity?.SetTag("messaging.message.delivery_count", message.DequeueCount);
 
             try
             {
@@ -47,6 +53,7 @@ public sealed partial class WebhookQueueConsumer(
                 {
                     await processor.MarkFailedAsync(id, $"Queue message failed {message.DequeueCount - 1} times.", cancellationToken).ConfigureAwait(false);
                     LogPoison(logger, id);
+                    HookLedgerTelemetry.EventsProcessed.Add(1, new KeyValuePair<string, object?>("outcome", "poison"));
                 }
                 else
                 {
@@ -59,6 +66,7 @@ public sealed partial class WebhookQueueConsumer(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Leave the message: it becomes visible again and is retried, up to MaxDequeueCount.
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                 LogRetry(logger, ex, id);
             }
         }
@@ -77,6 +85,9 @@ public sealed partial class WebhookQueueConsumer(
 
         foreach (var id in due)
         {
+            using var activity = HookLedgerTelemetry.Source.StartActivity("sweep webhook", ActivityKind.Internal);
+            activity?.SetTag("hookledger.webhook_id", id);
+
             try
             {
                 await using var scope = scopes.CreateAsyncScope();

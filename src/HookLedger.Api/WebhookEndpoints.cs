@@ -78,6 +78,7 @@ public static partial class WebhookEndpoints
         if (signature != SignatureResult.Valid)
         {
             Log.Rejected(logger, paymentProvider, signature);
+            CountReceived(paymentProvider, "rejected");
             return Results.Problem(
                 title: "Invalid signature",
                 detail: "The webhook signature could not be verified.",
@@ -95,6 +96,7 @@ public static partial class WebhookEndpoints
         }
         catch (WebhookPayloadException ex)
         {
+            CountReceived(paymentProvider, "unreadable");
             return Results.Problem(
                 title: "Unreadable event",
                 detail: ex.Message,
@@ -103,6 +105,15 @@ public static partial class WebhookEndpoints
 
         var result = await ledger.RecordAsync(evt, cancellationToken).ConfigureAwait(false);
         Log.Recorded(logger, paymentProvider, evt.ProviderEventId, evt.EventType, result.Outcome);
+        var accepted = result.Outcome == RecordOutcome.Recorded;
+        CountReceived(paymentProvider, accepted ? "accepted" : "duplicate");
+
+        // Tags on the request span, so App Insights can find the request for a given event.
+        var activity = System.Diagnostics.Activity.Current;
+        activity?.SetTag("hookledger.provider", paymentProvider.ToString());
+        activity?.SetTag("hookledger.event_type", evt.EventType);
+        activity?.SetTag("hookledger.webhook_id", result.Id);
+        activity?.SetTag("hookledger.duplicate", !accepted);
 
         if (result.Outcome == RecordOutcome.Recorded)
         {
@@ -123,6 +134,12 @@ public static partial class WebhookEndpoints
             ? Results.Accepted(value: response)
             : Results.Ok(response);
     }
+
+    private static void CountReceived(PaymentProvider provider, string result) =>
+        HookLedgerTelemetry.WebhooksReceived.Add(
+            1,
+            new KeyValuePair<string, object?>("provider", provider.ToString()),
+            new KeyValuePair<string, object?>("result", result));
 
     // Signatures cover the exact bytes sent, so the body is read raw, never re-serialised.
     private static async Task<byte[]?> ReadBodyAsync(HttpRequest request, int maxBytes, CancellationToken cancellationToken)

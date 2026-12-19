@@ -6,4 +6,7 @@
     <ProjectReference Include="..\HookLedger.Domain\HookLedger.Domain.csproj" />
     <ProjectReference Include="..\HookLedger.Data\HookLedger.Data.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
+  </ItemGroup>
 </Project>

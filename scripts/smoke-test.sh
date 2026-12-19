@@ -18,12 +18,12 @@ charge_id="ch_smoke_${run}"
 body=$(printf '{"id":"%s","object":"event","type":"charge.succeeded","created":%s,"data":{"object":{"id":"%s","object":"charge","amount":100,"amount_refunded":0,"currency":"usd","customer":"cus_smoke"}}}' \
   "$event_id" "$(date +%s)" "$charge_id")
 
-echo "Waiting for $api_url/healthz"
+echo "Waiting for $api_url/readyz"
 for _ in $(seq 1 30); do
-  if curl -fsS --max-time 30 "$api_url/healthz" > /dev/null; then break; fi
+  if curl -fsS --max-time 30 "$api_url/readyz" > /dev/null; then break; fi
   sleep 5
 done
-curl -fsS --max-time 30 "$api_url/healthz" > /dev/null
+curl -fsS --max-time 30 "$api_url/readyz" > /dev/null
 
 timestamp=$(date +%s)
 signature=$(printf '%s.%s' "$timestamp" "$body" | openssl dgst -sha256 -hmac "$STRIPE_WEBHOOK_SECRET" -hex | sed 's/^.* //')

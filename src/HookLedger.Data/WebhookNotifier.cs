@@ -1,9 +1,9 @@
-using System.Globalization;
+using System.Diagnostics;
 using Azure.Storage.Queues;
 
 namespace HookLedger.Data;
 
-/// <summary>Tells the worker an event is waiting. The message holds only the ledger row id.</summary>
+/// <summary>Tells the worker an event is waiting. The message holds the ledger row id and the current trace id.</summary>
 public interface IWebhookNotifier
 {
     Task EnqueueAsync(long webhookId, CancellationToken cancellationToken);
@@ -27,7 +27,7 @@ public sealed class StorageQueueNotifier(QueueClient queue) : IWebhookNotifier
     {
         var hidden = delay <= TimeSpan.Zero ? (TimeSpan?)null : (delay > MaxDelay ? MaxDelay : delay);
         await queue.SendMessageAsync(
-            webhookId.ToString(CultureInfo.InvariantCulture),
+            QueueMessage.Format(webhookId, Activity.Current?.Id),
             visibilityTimeout: hidden,
             cancellationToken: cancellationToken).ConfigureAwait(false);
     }

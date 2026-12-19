@@ -112,6 +112,15 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
               }
               periodSeconds: 30
             }
+            {
+              // Ready once the signing secrets from Key Vault are loaded. Also database-free.
+              type: 'Readiness'
+              httpGet: {
+                path: '/readyz'
+                port: 8080
+              }
+              periodSeconds: 15
+            }
           ]
         }
       ]

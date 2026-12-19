@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using HookLedger.Domain.Ledger;
 using HookLedger.Domain.Parsing;
 using Microsoft.EntityFrameworkCore;
@@ -87,6 +88,28 @@ public sealed class LedgerProcessor(LedgerDbContext db, TimeProvider clock, IOpt
     }
 
     private async Task<ProcessOutcome> ProcessOneAsync(long webhookId, bool force, CancellationToken cancellationToken)
+    {
+        using var activity = HookLedgerTelemetry.Source.StartActivity("apply to ledger");
+        activity?.SetTag("hookledger.webhook_id", webhookId);
+
+        var outcome = await ProcessCoreAsync(webhookId, force, cancellationToken).ConfigureAwait(false);
+
+        var outcomeName = outcome.ToString().ToLowerInvariant();
+        activity?.SetTag("hookledger.outcome", outcomeName);
+        if (outcome == ProcessOutcome.Failed)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, "Event marked failed");
+        }
+
+        if (outcome is not (ProcessOutcome.NotFound or ProcessOutcome.AlreadyDone or ProcessOutcome.NotDue))
+        {
+            HookLedgerTelemetry.EventsProcessed.Add(1, new KeyValuePair<string, object?>("outcome", outcomeName));
+        }
+
+        return outcome;
+    }
+
+    private async Task<ProcessOutcome> ProcessCoreAsync(long webhookId, bool force, CancellationToken cancellationToken)
     {
         var row = await db.ReceivedWebhooks.FindAsync([webhookId], cancellationToken).ConfigureAwait(false);
         if (row is null)

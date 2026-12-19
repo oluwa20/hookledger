@@ -1,13 +1,21 @@
 using HookLedger.Api;
 using HookLedger.Data;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
+using OpenTelemetry.Trace;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();
-builder.Services.AddHealthChecks();
+builder.Services.AddHealthChecks()
+    .AddCheck<ConfigReadyCheck>("config", tags: [ConfigReadyCheck.Tag]);
 builder.Services.Configure<WebhookOptions>(builder.Configuration.GetSection(WebhookOptions.SectionName));
 builder.Services.AddLedger(builder.Configuration);
+builder.Services.AddHookLedgerTelemetry(
+    builder.Configuration,
+    serviceName: "hookledger-api",
+    tracing => tracing.AddAspNetCoreInstrumentation(o =>
+        o.Filter = context => !context.Request.Path.StartsWithSegments("/healthz") && !context.Request.Path.StartsWithSegments("/readyz")));
 
 var app = builder.Build();
 
@@ -28,10 +36,12 @@ if (migrateOnly || app.Configuration.GetValue<bool>("Ledger:MigrateOnStartup"))
     }
 }
 
-// Liveness only. It never touches the database, so Azure SQL's free tier can auto-pause.
-app.MapHealthChecks("/healthz");
+// Liveness runs no checks; readiness checks config only. Neither touches the database,
+// so Azure SQL's free tier can auto-pause. Probe requests are left out of the traces.
+app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/readyz", new HealthCheckOptions { Predicate = check => check.Tags.Contains(ConfigReadyCheck.Tag) });
 
-app.MapGet("/", () => Results.Ok(new { service = "HookLedger", status = "block 6: running on Azure Container Apps" }));
+app.MapGet("/", () => Results.Ok(new { service = "HookLedger", status = "running" }));
 
 app.MapWebhookEndpoints();
 app.MapAdminEndpoints();
