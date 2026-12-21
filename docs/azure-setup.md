@@ -38,10 +38,21 @@ for ns in Microsoft.App Microsoft.OperationalInsights Microsoft.Insights Microso
   az provider register --namespace "$ns"
 done
 
-LOCATION=westeurope            # any region that has Container Apps; pick one near you
+LOCATION=germanywestcentral    # must be a region your subscription allows (see below)
 RG=rg-hookledger-dev
 az group create -n "$RG" -l "$LOCATION" --tags app=hookledger env=dev
 ```
+
+Azure for Students only lets you deploy to about five regions, and they differ per
+person. Check yours before creating the group: Policy > Assignments > "Allowed resource
+deployment regions" > Edit assignment > Review + create (close it without saving), or
+
+```bash
+az policy assignment show --name sys.regionrestriction \
+  --query parameters -o json
+```
+
+Every resource goes in the resource group's region, so the group must be in one of them.
 
 Registration runs in the background; it is usually done within a few minutes.
 Check with `az provider show -n Microsoft.App --query registrationState -o tsv`.
