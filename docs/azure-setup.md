@@ -53,6 +53,10 @@ az policy assignment show --name sys.regionrestriction \
 ```
 
 Every resource goes in the resource group's region, so the group must be in one of them.
+Azure SQL is the exception: a region can be allowed by the policy and still refuse new SQL
+servers for your subscription (`RegionDoesNotAllowProvisioning`). The deploy then tries the
+next region on its list for SQL alone. To skip the regions that refuse, set the repository
+variable `SQL_LOCATIONS` (for example `denmarkeast`) once you know which one works.
 
 Registration runs in the background; it is usually done within a few minutes.
 Check with `az provider show -n Microsoft.App --query registrationState -o tsv`.

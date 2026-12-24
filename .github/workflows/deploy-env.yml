@@ -80,18 +80,37 @@ jobs:
           LEMON: ${{ secrets.LEMONSQUEEZY_WEBHOOK_SECRET }}
           ADMIN: ${{ secrets.ADMIN_API_KEY }}
           ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+          # Regions to try for Azure SQL, in order. Some subscriptions (Azure for Students among
+          # them) can't create SQL servers in every region, and Azure only says so when you try.
+          # Set the SQL_LOCATIONS variable to override; the default is the resource group's
+          # region, then the other regions the student policy allows.
+          SQL_LOCATIONS: ${{ vars.SQL_LOCATIONS }}
         run: |
-          outputs=$(az deployment group create \
-            --name "hookledger-${ENV_NAME}-${GITHUB_RUN_ID}" \
-            --resource-group "$RESOURCE_GROUP" \
-            --template-file infra/main.bicep \
-            --parameters env="$ENV_NAME" imageTag="$IMAGE_TAG" \
-              imagePrefix="ghcr.io/${GITHUB_REPOSITORY,,}" \
-              stripeSigningSecret="$STRIPE" \
-              lemonSqueezySigningSecret="$LEMON" \
-              adminApiKey="$ADMIN" \
-              alertEmail="$ALERT_EMAIL" \
-            --query properties.outputs --output json)
+          rg_location=$(az group show -n "$RESOURCE_GROUP" --query location -o tsv)
+          candidates="${SQL_LOCATIONS:-$rg_location denmarkeast belgiumcentral brazilsouth indiasouthcentral}"
+          for sql_location in $candidates; do
+            echo "Deploying with Azure SQL in $sql_location"
+            if outputs=$(az deployment group create \
+                --name "hookledger-${ENV_NAME}-${GITHUB_RUN_ID}-${sql_location}" \
+                --resource-group "$RESOURCE_GROUP" \
+                --template-file infra/main.bicep \
+                --parameters env="$ENV_NAME" imageTag="$IMAGE_TAG" \
+                  sqlLocation="$sql_location" \
+                  imagePrefix="ghcr.io/${GITHUB_REPOSITORY,,}" \
+                  stripeSigningSecret="$STRIPE" \
+                  lemonSqueezySigningSecret="$LEMON" \
+                  adminApiKey="$ADMIN" \
+                  alertEmail="$ALERT_EMAIL" \
+                --query properties.outputs --output json 2>deploy-error.txt); then
+              echo "Azure SQL is in $sql_location"
+              break
+            fi
+            cat deploy-error.txt
+            if ! grep -q RegionDoesNotAllowProvisioning deploy-error.txt; then exit 1; fi
+            echo "::warning::Azure SQL can't be created in $sql_location for this subscription; trying the next region."
+            outputs=""
+          done
+          if [ -z "$outputs" ]; then echo "::error::No region in '$candidates' accepted a new Azure SQL server."; exit 1; fi
           echo "api-url=$(jq -r .apiUrl.value <<<"$outputs")" >> "$GITHUB_OUTPUT"
           echo "migrate-job=$(jq -r .migrateJobName.value <<<"$outputs")" >> "$GITHUB_OUTPUT"
 

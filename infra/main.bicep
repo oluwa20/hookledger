@@ -10,6 +10,9 @@ param env string = 'dev'
 @description('Region for every resource. Defaults to the resource group region.')
 param location string = resourceGroup().location
 
+@description('Region for the Azure SQL server and database. Some subscriptions (Azure for Students among them) cannot create SQL servers in every region, so this can differ from the rest.')
+param sqlLocation string = location
+
 @description('Image tag to run: the commit SHA that CI pushed to GHCR.')
 param imageTag string
 
@@ -38,7 +41,10 @@ var names = {
   appInsights: 'appi-hookledger-${env}'
   storage: take('sthookledger${env}${suffix}', 24)
   keyVault: take('kv-hookl-${env}-${suffix}', 24)
-  sqlServer: 'sql-hookledger-${env}-${suffix}'
+  // A SQL server in another region gets its own name, so a failed attempt elsewhere never clashes.
+  sqlServer: sqlLocation == location
+    ? 'sql-hookledger-${env}-${suffix}'
+    : 'sql-hookledger-${env}-${uniqueString(resourceGroup().id, sqlLocation)}'
   containerEnv: 'cae-hookledger-${env}'
   api: 'ca-hookledger-api-${env}'
   worker: 'ca-hookledger-worker-${env}'
@@ -100,7 +106,7 @@ module sql 'modules/sql.bicep' = {
   params: {
     serverName: names.sqlServer
     databaseName: databaseName
-    location: location
+    location: sqlLocation
     tags: tags
     adminIdentityName: identity.outputs.name
     adminIdentityClientId: identity.outputs.clientId
