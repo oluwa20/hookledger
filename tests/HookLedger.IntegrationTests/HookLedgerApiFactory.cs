@@ -32,6 +32,7 @@ public sealed class HookLedgerApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Webhooks:Stripe:SigningSecret", StripeSecret);
         builder.UseSetting("Webhooks:LemonSqueezy:SigningSecret", LemonSqueezySecret);
         builder.UseSetting("Admin:ApiKey", AdminKey);
+        builder.UseSetting("Demo:WritesPerMinute", "1000");
 
         builder.ConfigureTestServices(services =>
         {
@@ -45,7 +46,11 @@ public sealed class HookLedgerApiFactory : WebApplicationFactory<Program>
 
     protected override IHost CreateHost(IHostBuilder builder)
     {
-        _connection.Open();
+        if (_connection.State != System.Data.ConnectionState.Open)
+        {
+            _connection.Open();
+        }
+
         var host = base.CreateHost(builder);
 
         using var scope = host.Services.CreateScope();

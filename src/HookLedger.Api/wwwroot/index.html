@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HookLedger: payment webhooks, written down once</title>
+  <meta name="description" content="A live demo of HookLedger, a .NET payment-webhook ledger on Azure. Send a sample Stripe event and watch it get checked, queued, processed and recorded.">
+  <meta property="og:title" content="HookLedger: payment webhooks, written down once">
+  <meta property="og:description" content="Send a sample Stripe event and watch it go through a real webhook pipeline on Azure.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="demo.css">
+  <script src="demo.js" defer></script>
+</head>
+<body>
+  <div class="page">
+    <header class="masthead">
+      <p class="mark"><span class="mark-glyph" aria-hidden="true">&#x2710;</span> HookLedger</p>
+      <h1>Every payment webhook, written down once.</h1>
+      <p class="lede">
+        When someone pays, Stripe or Lemon Squeezy sends a message called a webhook to say so.
+        Those messages can arrive twice, late, or in the wrong order. HookLedger checks each one is
+        genuine, keeps a single copy, and applies it to the right payment whatever order it comes in.
+      </p>
+      <p class="byline">
+        Built by Faisal Ali-Adebambo with .NET 10 on Azure.
+        <a href="https://github.com/oluwa20/hookledger">Read the code on GitHub</a>
+      </p>
+    </header>
+
+    <main>
+      <section class="try" aria-labelledby="try-title">
+        <h2 id="try-title">Try it</h2>
+        <p class="try-note">
+          Pick one. The server builds a sample Stripe event, signs it with the real secret and sends it
+          through the same pipeline as a live webhook. Nothing here touches real money.
+        </p>
+        <div class="choices">
+          <button class="choice" type="button" data-scenario="charge">
+            <span class="choice-title">A payment comes in</span>
+            <span class="choice-text">One charge for $42.00, from arrival to the ledger.</span>
+          </button>
+          <button class="choice" type="button" data-scenario="duplicate">
+            <span class="choice-title">Stripe sends it twice</span>
+            <span class="choice-text">The same event arrives again. It should be recorded once.</span>
+          </button>
+          <button class="choice" type="button" data-scenario="refund-first">
+            <span class="choice-title">The refund beats the charge</span>
+            <span class="choice-text">A refund shows up before the payment it refunds.</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="run" id="run" hidden aria-labelledby="run-title">
+        <div class="run-head">
+          <h2 id="run-title">This run</h2>
+          <p class="run-ref" id="run-ref"></p>
+        </div>
+
+        <ol class="track" id="track" aria-label="Where the event is">
+          <li class="stop" data-stop="checked">
+            <span class="stop-dot" aria-hidden="true"></span>
+            <span class="stop-name">Signature checked</span>
+            <span class="stop-detail" data-detail></span>
+          </li>
+          <li class="stop" data-stop="queued">
+            <span class="stop-dot" aria-hidden="true"></span>
+            <span class="stop-name">In the queue</span>
+            <span class="stop-detail" data-detail></span>
+          </li>
+          <li class="stop" data-stop="worker">
+            <span class="stop-dot" aria-hidden="true"></span>
+            <span class="stop-name">Worker</span>
+            <span class="stop-detail" data-detail></span>
+          </li>
+          <li class="stop" data-stop="ledger">
+            <span class="stop-dot" aria-hidden="true"></span>
+            <span class="stop-name">Ledger</span>
+            <span class="stop-detail" data-detail></span>
+          </li>
+        </ol>
+
+        <p class="margin-note" id="waking" hidden></p>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+
+        <div class="sheet">
+          <div class="sheet-payment" id="payment">
+            <div>
+              <p class="sheet-label">Payment</p>
+              <p class="sheet-amount" id="amount">$42.00</p>
+            </div>
+            <p class="stamp" id="stamp" hidden></p>
+          </div>
+
+          <table class="entries">
+            <caption class="visually-hidden">Deliveries and events for this run</caption>
+            <thead>
+              <tr><th scope="col">Time</th><th scope="col">What arrived</th><th scope="col">What HookLedger did</th></tr>
+            </thead>
+            <tbody id="entries"></tbody>
+          </table>
+        </div>
+
+        <button class="again" id="again" type="button" hidden>Try another</button>
+      </section>
+
+      <section class="how" aria-labelledby="how-title">
+        <h2 id="how-title">How it's put together</h2>
+        <p>
+          An ASP.NET Core API takes the webhook, checks the signature against the provider's secret,
+          and stores the event with a unique key so a second copy is turned away. It then drops a
+          message on an Azure Storage queue and answers straight away. A separate worker picks the
+          message up and applies the event to the payment. If an event needs something that hasn't
+          arrived yet, like a refund before its charge, the worker sets it aside and comes back to it.
+        </p>
+        <p>
+          Both apps run on Azure Container Apps and sleep when idle, so the whole thing costs next to
+          nothing. GitHub Actions builds, tests and deploys every change with Bicep, signs in to Azure
+          without stored passwords, and rolls back if the check after a deploy fails. Secrets live in
+          Key Vault, the database is Azure Database for PostgreSQL, and traces go to Application Insights.
+        </p>
+        <p class="how-links">
+          <a href="https://github.com/oluwa20/hookledger">Source code</a>
+          <a href="https://github.com/oluwa20/hookledger/blob/main/docs/architecture.md">Architecture notes</a>
+        </p>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>Sample runs are deleted after an hour. Each visitor can send a few events a minute.</p>
+    </footer>
+  </div>
+</body>
+</html>

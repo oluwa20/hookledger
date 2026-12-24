@@ -1,6 +1,8 @@
+using System.Threading.RateLimiting;
 using HookLedger.Api;
 using HookLedger.Data;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using OpenTelemetry.Trace;
 
@@ -12,6 +14,34 @@ builder.Services.AddHealthChecks()
 builder.Services.Configure<WebhookOptions>(builder.Configuration.GetSection(WebhookOptions.SectionName));
 builder.Services.AddLedger(builder.Configuration);
 builder.Services.AddScoped<WebhookIntake>();
+builder.Services.Configure<DemoOptions>(builder.Configuration.GetSection(DemoOptions.SectionName));
+
+// Container Apps ingress is the only proxy in front of the app and appends the caller's address,
+// so the last X-Forwarded-For entry is the visitor. The demo's per-visitor limits key on it.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+builder.Services.AddRateLimiter(limiter =>
+{
+    limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    limiter.AddPolicy(DemoEndpoints.WritePolicy, context => PerVisitor(context, o => o.WritesPerMinute));
+    limiter.AddPolicy(DemoEndpoints.ReadPolicy, context => PerVisitor(context, o => o.ReadsPerMinute));
+    limiter.OnRejected = async (rejected, cancellationToken) =>
+    {
+        rejected.HttpContext.Response.Headers.RetryAfter = "60";
+        await Results.Problem(
+                title: "Slow down a little",
+                detail: "That's a lot of tries in a minute. Wait a moment and go again.",
+                statusCode: StatusCodes.Status429TooManyRequests)
+            .ExecuteAsync(rejected.HttpContext)
+            .ConfigureAwait(false);
+    };
+});
 builder.Services.AddHookLedgerTelemetry(
     builder.Configuration,
     serviceName: "hookledger-api",
@@ -21,6 +51,8 @@ builder.Services.AddHookLedgerTelemetry(
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseForwardedHeaders();
+app.Use(SecurityHeaders.AddAsync);
 
 // In Azure, a Container Apps job runs this same image with --migrate-only before traffic needs the
 // new schema. MigrateOnStartup is a local convenience for docker compose and the tests.
@@ -42,12 +74,26 @@ if (migrateOnly || app.Configuration.GetValue<bool>("Ledger:MigrateOnStartup"))
 app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/readyz", new HealthCheckOptions { Predicate = check => check.Tags.Contains(ConfigReadyCheck.Tag) });
 
-app.MapGet("/", () => Results.Ok(new { service = "HookLedger", status = "running" }));
+// The public demo page (wwwroot) is the front door; the JSON endpoints stay as they were.
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.UseRateLimiter();
 
 app.MapWebhookEndpoints();
 app.MapAdminEndpoints();
+app.MapDemoEndpoints();
 
 await app.RunAsync();
+
+static RateLimitPartition<string> PerVisitor(HttpContext context, Func<DemoOptions, int> perMinute) =>
+    RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = perMinute(context.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<DemoOptions>>().Value),
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        });
 
 // Lets the integration tests start the app with WebApplicationFactory<Program>.
 public partial class Program;
