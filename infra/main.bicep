@@ -50,7 +50,9 @@ var names = {
   sqlServer: sqlLocation == location
     ? 'sql-hookledger-${env}-${suffix}'
     : 'sql-hookledger-${env}-${uniqueString(resourceGroup().id, sqlLocation)}'
-  containerEnv: 'cae-hookledger-${env}'
+  // '-wp' because Azure created the first 'cae-hookledger-dev' as an express environment,
+  // which can't run jobs, Key Vault secret references or KEDA queue scaling.
+  containerEnv: 'cae-hookledger-${env}-wp'
   api: 'ca-hookledger-api-${env}'
   worker: 'ca-hookledger-worker-${env}'
   migrateJob: 'caj-hookledger-migrate-${env}'
