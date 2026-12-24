@@ -81,7 +81,8 @@ jobs:
           ADMIN: ${{ secrets.ADMIN_API_KEY }}
           ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
           # Regions to try for Azure SQL, in order. Some subscriptions (Azure for Students among
-          # them) can't create SQL servers in every region, and Azure only says so when you try.
+          # them) can't create SQL servers, or free-offer databases, in every region, and Azure
+          # only says so when you try.
           # Set the SQL_LOCATIONS variable to override; the default is the resource group's
           # region, then the other regions the student policy allows.
           SQL_LOCATIONS: ${{ vars.SQL_LOCATIONS }}
@@ -106,8 +107,10 @@ jobs:
               break
             fi
             cat deploy-error.txt
-            if ! grep -q RegionDoesNotAllowProvisioning deploy-error.txt; then exit 1; fi
-            echo "::warning::Azure SQL can't be created in $sql_location for this subscription; trying the next region."
+            # RegionDoesNotAllowProvisioning: no new SQL servers here for this subscription.
+            # ProvisioningDisabled: the region has no free-offer databases. Either way, move on.
+            if ! grep -Eq 'RegionDoesNotAllowProvisioning|ProvisioningDisabled' deploy-error.txt; then exit 1; fi
+            echo "::warning::Azure SQL (free offer) isn't available in $sql_location for this subscription; trying the next region."
             outputs=""
           done
           if [ -z "$outputs" ]; then echo "::error::No region in '$candidates' accepted a new Azure SQL server."; exit 1; fi
