@@ -128,8 +128,11 @@ jobs:
           execution=$(az containerapp job start -n "$JOB" -g "$RESOURCE_GROUP" --query name -o tsv)
           echo "Started $execution"
           for _ in $(seq 1 60); do
+            # Right after a start the execution can briefly answer with a server error,
+            # so a failed read counts as "not known yet" and the loop asks again.
             status=$(az containerapp job execution show -n "$JOB" -g "$RESOURCE_GROUP" \
-              --job-execution-name "$execution" --query properties.status -o tsv)
+              --job-execution-name "$execution" --query properties.status -o tsv 2>/dev/null) \
+              || status="Unknown"
             echo "Migration: $status"
             case "$status" in
               Succeeded) exit 0 ;;
