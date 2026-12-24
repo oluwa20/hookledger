@@ -64,6 +64,12 @@ repository only, so no Azure secret is ever stored in GitHub.
 
 ```bash
 REPO=oluwa20/hookledger
+# Repositories created after July 15, 2026 get GitHub's immutable OIDC subject, which carries the
+# owner and repository IDs (repo:owner@OWNER_ID/name@REPO_ID:...). Build it once and trust that,
+# so a renamed or recreated repository can never reuse this trust.
+OWNER_ID=$(curl -s "https://api.github.com/repos/$REPO" | jq .owner.id)
+REPO_ID=$(curl -s "https://api.github.com/repos/$REPO" | jq .id)
+SUBJECT_REPO="${REPO%%/*}@$OWNER_ID/${REPO##*/}@$REPO_ID"   # oluwa20@126691654/hookledger@1500472410
 SUB_ID=$(az account show --query id -o tsv)
 TENANT_ID=$(az account show --query tenantId -o tsv)
 
@@ -74,13 +80,13 @@ az ad sp create --id "$APP_ID"
 az ad app federated-credential create --id "$APP_ID" --parameters "{
   \"name\": \"hookledger-env-dev\",
   \"issuer\": \"https://token.actions.githubusercontent.com\",
-  \"subject\": \"repo:$REPO:environment:dev\",
+  \"subject\": \"repo:$SUBJECT_REPO:environment:dev\",
   \"audiences\": [\"api://AzureADTokenExchange\"]
 }"
 az ad app federated-credential create --id "$APP_ID" --parameters "{
   \"name\": \"hookledger-pull-requests\",
   \"issuer\": \"https://token.actions.githubusercontent.com\",
-  \"subject\": \"repo:$REPO:pull_request\",
+  \"subject\": \"repo:$SUBJECT_REPO:pull_request\",
   \"audiences\": [\"api://AzureADTokenExchange\"]
 }"
 
@@ -90,6 +96,8 @@ RG_ID=$(az group show -n "$RG" --query id -o tsv)
 az role assignment create --assignee "$APP_ID" --role Contributor --scope "$RG_ID"
 az role assignment create --assignee "$APP_ID" \
   --role "Role Based Access Control Administrator" --scope "$RG_ID"
+# In the portal, pick "Allow user to assign all roles except privileged administrator roles"
+# under Conditions for this second role, so the app can never hand out Owner or access rights.
 
 echo "AZURE_CLIENT_ID=$APP_ID"
 echo "AZURE_TENANT_ID=$TENANT_ID"
@@ -169,12 +177,12 @@ az role assignment create --assignee "$APP_ID" \
 az ad app federated-credential create --id "$APP_ID" --parameters "{
   \"name\": \"hookledger-env-prod\",
   \"issuer\": \"https://token.actions.githubusercontent.com\",
-  \"subject\": \"repo:$REPO:environment:prod\",
+  \"subject\": \"repo:$SUBJECT_REPO:environment:prod\",
   \"audiences\": [\"api://AzureADTokenExchange\"]
 }"
 ```
 
-If you're in a new Cloud Shell session, set `APP_ID`, `REPO` and `LOCATION`
+If you're in a new Cloud Shell session, set `APP_ID`, `REPO`, `SUBJECT_REPO` and `LOCATION`
 again first (`APP_ID=$(az ad app list --display-name github-hookledger --query [0].appId -o tsv)`).
 
 On GitHub: **Settings > Environments > New environment**, name it `prod`.
