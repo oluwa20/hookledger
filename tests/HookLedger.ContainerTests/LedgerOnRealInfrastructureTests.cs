@@ -22,9 +22,10 @@ public class LedgerOnRealInfrastructureTests(ContainersFixture fixture) : IClass
     public async Task Migrations_build_the_schema_on_postgresql()
     {
         var applied = await fixture.QueryAsync(db => db.Database.GetAppliedMigrationsAsync(Ct));
+        var pending = await fixture.QueryAsync(db => db.Database.GetPendingMigrationsAsync(Ct));
 
         Assert.Contains(applied, m => m.EndsWith("_InitialCreate", StringComparison.Ordinal));
-        Assert.Contains(applied, m => m.EndsWith("_AddProcessing", StringComparison.Ordinal));
+        Assert.Empty(pending);
     }
 
     [Fact]
