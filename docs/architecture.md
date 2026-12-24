@@ -13,7 +13,7 @@ flowchart LR
         Q[("Storage queue<br/>webhooks")]
         W["Worker<br/>Container App, scales 0-1 on queue length"]
         J["Migration job<br/>Container Apps job"]
-        DB[("Azure SQL<br/>free serverless, auto-pause")]
+        DB[("Azure SQL<br/>free serverless or Basic")]
         KV["Key Vault<br/>signing secrets, admin key"]
         MI["Managed identity"]
         AI["Application Insights<br/>+ Log Analytics"]

@@ -27,7 +27,8 @@ If you have more than one subscription, pick the right one first:
 Portal: **Cost Management > Budgets > Add**. Scope: the subscription.
 Amount: **$1** a month. Alerts at **50%** and **100%** of actual cost, sent
 to your email. The design stays inside free allowances, so any alert means
-something is wrong. (An Azure for Students subscription stops when its credit
+something is wrong, unless you run the Basic database (`SQL_TIER=basic`, about US$5 a
+month), which passes $1 within the first week of each month. (An Azure for Students subscription stops when its credit
 runs out instead of charging a card; the alert still tells you early.)
 
 ## 3. Providers and the resource group
@@ -57,7 +58,11 @@ Azure SQL is the exception: a region can be allowed by the policy and still refu
 servers for your subscription (`RegionDoesNotAllowProvisioning`), or have no free-offer
 databases (`ProvisioningDisabled`). The deploy then tries the
 next region on its list for SQL alone. To skip the regions that refuse, set the repository
-variable `SQL_LOCATIONS` (for example `denmarkeast`) once you know which one works.
+variable `SQL_LOCATIONS` (for example `belgiumcentral`) once you know which one works.
+
+If no allowed region has the free offer (true of Azure for Students in December 2026), set
+the repository variable `SQL_TIER` to `basic`. That gives a Basic 5 DTU, 2 GB database at
+about US$0.16 a day (US$5 a month), taken from your credit.
 
 Registration runs in the background; it is usually done within a few minutes.
 Check with `az provider show -n Microsoft.App --query registrationState -o tsv`.
@@ -163,7 +168,7 @@ curl -H "X-Admin-Key: <your key>" "<API address>/admin/events?status=applied"
 ```
 
 The first request after a quiet spell is slow: the app scales from zero and
-the free database wakes from auto-pause, which can take up to a minute.
+a free-offer database wakes from auto-pause, which can take up to a minute.
 
 ## 9. Optional: prod, behind your approval
 
@@ -224,7 +229,7 @@ nothing is left running or reserved.
 | --- | --- | --- |
 | Container Apps environment, API and worker | Consumption, 0.25 vCPU | Both scale to zero; the worker wakes on queue messages |
 | Container Apps job (migrations) | Manual trigger | Runs only during a deploy |
-| Azure SQL Database | Serverless free offer | Auto-pauses after idle time; stops rather than bills when the free limit is used |
+| Azure SQL Database | Serverless free offer, or Basic 5 DTU (`SQL_TIER=basic`) | Free offer: auto-pauses, stops rather than bills at the limit. Basic: about US$5 a month |
 | Storage account (queue) | Standard LRS | Pennies at this volume; shared keys turned off |
 | Key Vault | Standard | A few secret reads per restart |
 | Log Analytics and Application Insights | Pay as you go | Daily cap of 0.1 GB, inside the 5 GB a month that's free |

@@ -1,4 +1,5 @@
-// HookLedger on Azure: one resource group per environment, sized for free allowances.
+// HookLedger on Azure: one resource group per environment, sized for free allowances
+// (the database is the one exception where a subscription's regions have no free offer).
 // Deploy:  az deployment group create -g <rg> -f infra/main.bicep -p env=dev imageTag=<sha> ...
 // Preview: az deployment group what-if -g <rg> -f infra/main.bicep -p env=dev imageTag=<sha>
 targetScope = 'resourceGroup'
@@ -12,6 +13,10 @@ param location string = resourceGroup().location
 
 @description('Region for the Azure SQL server and database. Some subscriptions (Azure for Students among them) cannot create SQL servers in every region, so this can differ from the rest.')
 param sqlLocation string = location
+
+@description('free: the serverless free offer. basic: Basic 5 DTU, about US$5 a month, for subscriptions whose allowed regions have no free offer (Azure for Students today).')
+@allowed(['free', 'basic'])
+param sqlTier string = 'free'
 
 @description('Image tag to run: the commit SHA that CI pushed to GHCR.')
 param imageTag string
@@ -107,6 +112,7 @@ module sql 'modules/sql.bicep' = {
     serverName: names.sqlServer
     databaseName: databaseName
     location: sqlLocation
+    tier: sqlTier
     tags: tags
     adminIdentityName: identity.outputs.name
     adminIdentityClientId: identity.outputs.clientId

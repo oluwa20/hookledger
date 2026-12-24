@@ -44,7 +44,7 @@ search to see the request, the queue hop and the ledger write as one trace.
 
 ## Slow first request
 
-Expected after a quiet spell. The API and worker start from zero, and the free Azure SQL
+Expected after a quiet spell. The API and worker start from zero, and a free-offer Azure SQL
 database resumes from auto-pause, which can take up to a minute. Providers retry webhooks, so
 nothing is lost.
 

@@ -86,6 +86,8 @@ jobs:
           # Set the SQL_LOCATIONS variable to override; the default is the resource group's
           # region, then the other regions the student policy allows.
           SQL_LOCATIONS: ${{ vars.SQL_LOCATIONS }}
+          # free (default) or basic; see infra/modules/sql.bicep.
+          SQL_TIER: ${{ vars.SQL_TIER }}
         run: |
           rg_location=$(az group show -n "$RESOURCE_GROUP" --query location -o tsv)
           candidates="${SQL_LOCATIONS:-$rg_location denmarkeast belgiumcentral brazilsouth indiasouthcentral}"
@@ -96,7 +98,7 @@ jobs:
                 --resource-group "$RESOURCE_GROUP" \
                 --template-file infra/main.bicep \
                 --parameters env="$ENV_NAME" imageTag="$IMAGE_TAG" \
-                  sqlLocation="$sql_location" \
+                  sqlLocation="$sql_location" sqlTier="${SQL_TIER:-free}" \
                   imagePrefix="ghcr.io/${GITHUB_REPOSITORY,,}" \
                   stripeSigningSecret="$STRIPE" \
                   lemonSqueezySigningSecret="$LEMON" \

@@ -14,7 +14,8 @@ containers; Bicep infrastructure with what-if on pull requests; GitHub Actions
 deploying to Azure Container Apps over OIDC with no stored credentials; a
 prod gate with automatic rollback; managed identity everywhere; and
 OpenTelemetry traces that follow one event from the HTTP request, through the
-queue, to the database. It runs inside Azure's free allowances.
+queue, to the database. It runs inside Azure's free allowances, apart from a
+US$5-a-month database where a subscription has no free Azure SQL offer.
 
 ## The demo
 
@@ -147,8 +148,8 @@ opens grouped weekly updates for NuGet packages, Actions and base images.
 ## Deploy to Azure
 
 Infrastructure is Bicep in [`infra/`](infra): one resource group per
-environment, with Container Apps for the API and worker, Azure SQL (free
-offer), a Storage queue, Key Vault, Log Analytics and Application Insights.
+environment, with Container Apps for the API and worker, Azure SQL (the free
+offer, or Basic where the free offer isn't available), a Storage queue, Key Vault, Log Analytics and Application Insights.
 One user-assigned managed identity reaches SQL, the queue and Key Vault, so
 the app holds no connection passwords.
 
@@ -185,7 +186,7 @@ intake request, the queue hop and the ledger write together.
   result, each event from intake to ledger with its latency, and worker outcomes.
 - **Alert:** an optional email when an event is marked failed (`ALERT_EMAIL`).
 - **Probes:** `/healthz` (liveness) and `/readyz` (signing secrets loaded).
-  Neither touches the database, so the free Azure SQL tier can auto-pause.
+  Neither touches the database, so a free-offer Azure SQL database can auto-pause.
 
 ## Stack
 
@@ -226,8 +227,8 @@ dotnet user-secrets --project src/HookLedger.Api set "Webhooks:LemonSqueezy:Sign
 Schema changes are EF Core migrations in `src/HookLedger.Data/Migrations`
 (`dotnet tool restore`, then `dotnet ef migrations add <Name> --project src/HookLedger.Data`).
 
-`GET /healthz` returns 200 and never touches the database, so the Azure SQL
-free tier can auto-pause.
+`GET /healthz` returns 200 and never touches the database, so a free-offer
+Azure SQL database can auto-pause.
 
 ## Repository layout
 
@@ -267,4 +268,7 @@ docs/                              architecture, decisions, Azure setup, runbook
 
 Designed to run inside Azure free allowances: Container Apps scales to zero,
 Azure SQL uses the free offer with auto-pause, and log ingestion is capped at
-0.1 GB a day. The setup guide adds a $1 budget alert as a tripwire.
+0.1 GB a day. The live dev environment runs on Azure for Students, whose
+allowed regions have no free Azure SQL offer, so it uses a Basic database at
+about US$0.16 a day (US$5 a month) from the student credit
+(`SQL_TIER=basic`). The setup guide adds a $1 budget alert as a tripwire.
