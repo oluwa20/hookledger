@@ -228,6 +228,7 @@ main { margin-top: 56px; }
 }
 .sheet-label { margin: 0; font-style: italic; color: var(--ink-soft); }
 .sheet-amount { margin: 0; font-size: 1.9rem; font-weight: 600; font-variant-numeric: tabular-nums lining-nums; }
+.sheet-amount.empty { font-size: 1.2rem; font-weight: 400; font-style: italic; color: var(--pencil); }
 .sheet-amount s { color: var(--pencil); font-weight: 400; }
 
 .stamp {

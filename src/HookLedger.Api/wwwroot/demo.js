@@ -140,6 +140,7 @@
 
     const payment = view && view.payment;
     if (payment) {
+      amount.classList.remove("empty");
       const total = money.format(payment.amountMinor / 100);
       if (payment.status === "Refunded") {
         amount.replaceChildren(Object.assign(document.createElement("s"), { textContent: total }), ` ${money.format(0)}`);
@@ -148,7 +149,8 @@
       }
       showStamp(payment.status === "Refunded" ? "refunded" : payment.status === "Paid" ? "paid" : "other", payment.status.toUpperCase());
     } else {
-      amount.textContent = money.format(42);
+      amount.textContent = "Nothing on file yet";
+      amount.classList.add("empty");
       showStamp("waiting", "NOT YET");
     }
   }
@@ -242,7 +244,8 @@
     entriesBody.replaceChildren();
     stamp.hidden = true;
     delete stamp.dataset.kind;
-    amount.textContent = money.format(42);
+    amount.textContent = "Nothing on file yet";
+    amount.classList.add("empty");
     $("run-ref").textContent = "";
     for (const name of ["checked", "queued", "worker", "ledger"]) setStop(name, null, "");
     setStop("checked", "active", "Sending");

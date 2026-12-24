@@ -8,18 +8,30 @@ puts out-of-order events back in order, and keeps a ledger you can replay.
 [![Deploy](https://github.com/oluwa20/hookledger/actions/workflows/deploy.yml/badge.svg)](https://github.com/oluwa20/hookledger/actions/workflows/deploy.yml)
 [![CodeQL](https://github.com/oluwa20/hookledger/actions/workflows/codeql.yml/badge.svg)](https://github.com/oluwa20/hookledger/actions/workflows/codeql.yml)
 
+**[Try the live demo](https://ca-hookledger-api-dev.mangowave-fd6407b7.germanywestcentral.azurecontainerapps.io/)**:
+send a sample payment, a duplicate, or a refund that arrives before its charge,
+and watch each one go through the real pipeline on Azure. The first run after a
+quiet spell can take up to a minute while the worker wakes from zero.
+
 **What it shows:** webhook signature checks, idempotency and out-of-order
-handling done properly; tests at three levels including real SQL Server in
+handling done properly; tests at three levels including real PostgreSQL in
 containers; Bicep infrastructure with what-if on pull requests; GitHub Actions
 deploying to Azure Container Apps over OIDC with no stored credentials; a
 prod gate with automatic rollback; managed identity everywhere; and
 OpenTelemetry traces that follow one event from the HTTP request, through the
-queue, to the database. It runs inside Azure's free allowances, apart from a
-US$5-a-month database where a subscription has no free Azure SQL offer.
+queue, to the database. It runs inside Azure's free allowances, including the
+12-month free PostgreSQL server.
 
 ## The demo
 
-[`scripts/demo.sh`](scripts/demo.sh) sends a refund before its charge, then
+The [live demo page](https://ca-hookledger-api-dev.mangowave-fd6407b7.germanywestcentral.azurecontainerapps.io/)
+is the app's own home page. The server builds each sample Stripe event, signs it
+with the real secret and sends it through the same intake as a real webhook, so
+the secret never reaches the browser. Visitors can only read the demo payments,
+each visitor gets a few sends a minute, everyone together gets 500 an hour, and
+demo rows are deleted after an hour.
+
+From a terminal, [`scripts/demo.sh`](scripts/demo.sh) sends a refund before its charge, then
 the charge, then a retry of the charge. Real output from the local stack:
 
 ```text
@@ -60,7 +72,7 @@ end to end on Azure.
 Provider -> Intake API (signature check, dedupe on event id)
          -> Storage queue
          -> Worker (orders events per customer, retries, parks early arrivals)
-         -> Azure SQL ledger -> Replay and query endpoints
+         -> PostgreSQL ledger -> Replay and query endpoints
 ```
 
 The full diagram, the path of one event, and how identity and secrets work
@@ -132,7 +144,7 @@ these endpoints return 404. (Entra ID sign-in is on the list below.)
 
 1. **Build and test:** restore, a formatting check, a Release build with
    warnings as errors, then all tests, including the Testcontainers suite on
-   real SQL Server and Azurite. Coverage is written to the run summary, and
+   real PostgreSQL and Azurite. Coverage is written to the run summary, and
    the test results and HTML coverage report are kept as an artifact.
 2. **Images:** builds the API and worker images. On `main` only, they are
    pushed to GitHub Container Registry as
@@ -148,10 +160,12 @@ opens grouped weekly updates for NuGet packages, Actions and base images.
 ## Deploy to Azure
 
 Infrastructure is Bicep in [`infra/`](infra): one resource group per
-environment, with Container Apps for the API and worker, Azure SQL (the free
-offer, or Basic where the free offer isn't available), a Storage queue, Key Vault, Log Analytics and Application Insights.
-One user-assigned managed identity reaches SQL, the queue and Key Vault, so
-the app holds no connection passwords.
+environment, with Container Apps for the API and worker, Azure Database for
+PostgreSQL (a Burstable B1ms flexible server, inside the 12-month free offer),
+a Storage queue, Key Vault, Log Analytics and Application Insights.
+One user-assigned managed identity reaches the database, the queue and Key
+Vault, so the app holds no connection passwords: it signs in to PostgreSQL
+with a Microsoft Entra token, and password sign-in is turned off.
 
 - **Deploy** ([`deploy.yml`](.github/workflows/deploy.yml)) runs after CI
   passes on `main`. It signs in to Azure with OIDC (no stored credential),
@@ -186,12 +200,12 @@ intake request, the queue hop and the ledger write together.
   result, each event from intake to ledger with its latency, and worker outcomes.
 - **Alert:** an optional email when an event is marked failed (`ALERT_EMAIL`).
 - **Probes:** `/healthz` (liveness) and `/readyz` (signing secrets loaded).
-  Neither touches the database, so a free-offer Azure SQL database can auto-pause.
+  Neither touches the database, so probes add no load to it.
 
 ## Stack
 
-.NET 10, ASP.NET Core minimal APIs, EF Core, Azure Container Apps,
-Azure SQL Database, Azure Storage queues, Key Vault, managed identity,
+.NET 10, ASP.NET Core minimal APIs, EF Core with Npgsql, Azure Container Apps,
+Azure Database for PostgreSQL, Azure Storage queues, Key Vault, managed identity,
 Application Insights (OpenTelemetry), Bicep, GitHub Actions.
 
 ## Run it locally
@@ -203,6 +217,11 @@ cp .env.example .env          # then set your own local password and signing sec
 docker compose up --build     # API on http://localhost:8080, creates the database
 dotnet test                   # all tests; the container tests need Docker running
 ```
+
+Without Docker, point the container tests at a PostgreSQL and a queue you
+already run (the test database is dropped and rebuilt):
+`HOOKLEDGER_TEST_POSTGRES="Host=localhost;Database=hookledger_test;Username=postgres;Password=..."`
+and `HOOKLEDGER_TEST_QUEUE=<Azurite connection string>`.
 
 Coverage the same way CI collects it:
 
@@ -227,19 +246,19 @@ dotnet user-secrets --project src/HookLedger.Api set "Webhooks:LemonSqueezy:Sign
 Schema changes are EF Core migrations in `src/HookLedger.Data/Migrations`
 (`dotnet tool restore`, then `dotnet ef migrations add <Name> --project src/HookLedger.Data`).
 
-`GET /healthz` returns 200 and never touches the database, so a free-offer
-Azure SQL database can auto-pause.
+`GET /healthz` returns 200 and never touches the database.
+`GET /` is the demo page.
 
 ## Repository layout
 
 ```text
-src/HookLedger.Api      intake and query endpoints
+src/HookLedger.Api      intake, query and demo endpoints; the demo page in wwwroot
 src/HookLedger.Worker   queue consumer and ordering logic
 src/HookLedger.Data     EF Core ledger, migrations, queue, processing
 src/HookLedger.Domain   events, signatures, parsers, payment rules; no framework code
 tests/HookLedger.UnitTests         rules, signatures and parsers
 tests/HookLedger.IntegrationTests  the API on in-memory SQLite, queue faked
-tests/HookLedger.ContainerTests    SQL Server and Azurite via Testcontainers
+tests/HookLedger.ContainerTests    PostgreSQL and Azurite via Testcontainers
 infra/                             Bicep: main.bicep and one module per resource
 scripts/                           demo, smoke test and teardown
 docs/                              architecture, decisions, Azure setup, runbook
@@ -257,6 +276,7 @@ docs/                              architecture, decisions, Azure setup, runbook
 - [x] Block 8: OpenTelemetry traces across the queue, saved queries, alert
 - [x] Block 9: Dependabot, CodeQL, architecture diagram, decision records
 - [x] Block 10: demo script, runbook, finished README
+- [x] Block 11: free PostgreSQL in place of Azure SQL, public demo page
 
 ## What I'd add next
 
@@ -267,8 +287,10 @@ docs/                              architecture, decisions, Azure setup, runbook
 ## Cost
 
 Designed to run inside Azure free allowances: Container Apps scales to zero,
-Azure SQL uses the free offer with auto-pause, and log ingestion is capped at
-0.1 GB a day. The live dev environment runs on Azure for Students, whose
-allowed regions have no free Azure SQL offer, so it uses a Basic database at
-about US$0.16 a day (US$5 a month) from the student credit
-(`SQL_TIER=basic`). The setup guide adds a $1 budget alert as a tripwire.
+log ingestion is capped at 0.1 GB a day, and the database is one Burstable
+B1ms PostgreSQL flexible server with 32 GB of storage, no high availability and
+no geo-redundant backup, which is what Azure free accounts and Azure for
+Students include free for 12 months (750 hours a month). The live dev
+environment runs on Azure for Students; its server is in Denmark East because
+Germany West Central doesn't offer PostgreSQL to student subscriptions. The
+setup guide adds a $1 budget alert as a tripwire.

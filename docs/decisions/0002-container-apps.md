@@ -24,8 +24,11 @@ image with `--migrate-only`.
 
 ## Consequences
 
-- Idle cost is near zero. The first request after a quiet spell waits for a cold start, and, on the
-  free offer, for the SQL database to resume from auto-pause; both are fine for webhooks, which providers retry.
+- Idle cost is near zero. The first request after a quiet spell waits for a cold start, and the
+  worker for its next queue check (every 30 seconds); both are fine for webhooks, which providers retry.
+  (The database was first Azure SQL's serverless free offer, which auto-pauses; it is now a
+  free-tier PostgreSQL flexible server, because the student subscription's regions had no free
+  Azure SQL offer.)
 - The same image runs locally (docker compose), in tests (Testcontainers), and in each
   environment, tagged with the commit SHA. Rollback is putting the previous tag back.
 - Single revision mode keeps rollouts simple. Blue-green with traffic splitting is possible

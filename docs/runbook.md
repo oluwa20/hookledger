@@ -44,9 +44,9 @@ search to see the request, the queue hop and the ledger write as one trace.
 
 ## Slow first request
 
-Expected after a quiet spell. The API and worker start from zero, and a free-offer Azure SQL
-database resumes from auto-pause, which can take up to a minute. Providers retry webhooks, so
-nothing is lost.
+Expected after a quiet spell. The API and worker start from zero; the worker's scale rule looks
+at the queue every 30 seconds, so the first event can take up to a minute to reach the ledger.
+Providers retry webhooks, so nothing is lost.
 
 ## Rotate a signing secret
 
