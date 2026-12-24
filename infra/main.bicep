@@ -1,5 +1,4 @@
-// HookLedger on Azure: one resource group per environment, sized for free allowances
-// (the database is the one exception where a subscription's regions have no free offer).
+// HookLedger on Azure: one resource group per environment, sized for free allowances.
 // Deploy:  az deployment group create -g <rg> -f infra/main.bicep -p env=dev imageTag=<sha> ...
 // Preview: az deployment group what-if -g <rg> -f infra/main.bicep -p env=dev imageTag=<sha>
 targetScope = 'resourceGroup'
@@ -11,12 +10,8 @@ param env string = 'dev'
 @description('Region for every resource. Defaults to the resource group region.')
 param location string = resourceGroup().location
 
-@description('Region for the Azure SQL server and database. Some subscriptions (Azure for Students among them) cannot create SQL servers in every region, so this can differ from the rest.')
-param sqlLocation string = location
-
-@description('free: the serverless free offer. basic: Basic 5 DTU, about US$5 a month, for subscriptions whose allowed regions have no free offer (Azure for Students today).')
-@allowed(['free', 'basic'])
-param sqlTier string = 'free'
+@description('Region for the PostgreSQL server. Some subscriptions (Azure for Students among them) cannot create databases in every region, so this can differ from the rest.')
+param dbLocation string = location
 
 @description('Image tag to run: the commit SHA that CI pushed to GHCR.')
 param imageTag string
@@ -46,10 +41,8 @@ var names = {
   appInsights: 'appi-hookledger-${env}'
   storage: take('sthookledger${env}${suffix}', 24)
   keyVault: take('kv-hookl-${env}-${suffix}', 24)
-  // A SQL server in another region gets its own name, so a failed attempt elsewhere never clashes.
-  sqlServer: sqlLocation == location
-    ? 'sql-hookledger-${env}-${suffix}'
-    : 'sql-hookledger-${env}-${uniqueString(resourceGroup().id, sqlLocation)}'
+  // The region is part of the name, so a failed attempt in another region never clashes.
+  dbServer: 'psql-hookledger-${env}-${uniqueString(resourceGroup().id, dbLocation)}'
   // '-wp' because Azure created the first 'cae-hookledger-dev' as an express environment,
   // which can't run jobs, Key Vault secret references or KEDA queue scaling.
   containerEnv: 'cae-hookledger-${env}-wp'
@@ -108,16 +101,15 @@ module keyVault 'modules/keyvault.bicep' = {
   }
 }
 
-module sql 'modules/sql.bicep' = {
-  name: 'sql'
+module db 'modules/postgres.bicep' = {
+  name: 'postgres'
   params: {
-    serverName: names.sqlServer
+    serverName: names.dbServer
     databaseName: databaseName
-    location: sqlLocation
-    tier: sqlTier
+    location: dbLocation
     tags: tags
     adminIdentityName: identity.outputs.name
-    adminIdentityClientId: identity.outputs.clientId
+    adminIdentityPrincipalId: identity.outputs.principalId
   }
 }
 
@@ -136,7 +128,7 @@ module apps 'modules/containerapps.bicep' = {
     identityClientId: identity.outputs.clientId
     logAnalyticsName: monitoring.outputs.logAnalyticsName
     appInsightsConnectionString: monitoring.outputs.appInsightsConnectionString
-    sqlConnectionString: sql.outputs.connectionString
+    ledgerConnectionString: db.outputs.connectionString
     storageAccountName: storage.outputs.name
     queueServiceUri: storage.outputs.queueServiceUri
     queueName: queueName
@@ -147,4 +139,4 @@ module apps 'modules/containerapps.bicep' = {
 output apiUrl string = 'https://${apps.outputs.apiFqdn}'
 output migrateJobName string = names.migrateJob
 output keyVaultName string = names.keyVault
-output sqlServerName string = names.sqlServer
+output databaseServerName string = names.dbServer

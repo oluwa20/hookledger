@@ -1,4 +1,3 @@
-using HookLedger.Data;
 using HookLedger.Domain;
 using HookLedger.Domain.Parsing;
 using HookLedger.Domain.Signatures;
@@ -6,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace HookLedger.Api;
 
-public static partial class WebhookEndpoints
+public static class WebhookEndpoints
 {
     public static IEndpointRouteBuilder MapWebhookEndpoints(this IEndpointRouteBuilder app)
     {
@@ -19,11 +18,8 @@ public static partial class WebhookEndpoints
     private static async Task<IResult> ReceiveAsync(
         string provider,
         HttpRequest request,
-        WebhookLedger ledger,
-        IWebhookNotifier notifier,
+        WebhookIntake intake,
         IOptions<WebhookOptions> options,
-        TimeProvider clock,
-        ILogger<WebhookLedger> logger,
         CancellationToken cancellationToken)
     {
         if (!Enum.TryParse<PaymentProvider>(provider, ignoreCase: true, out var paymentProvider)
@@ -35,24 +31,13 @@ public static partial class WebhookEndpoints
                 statusCode: StatusCodes.Status404NotFound);
         }
 
-        var settings = options.Value;
-        var secret = paymentProvider switch
+        if (string.IsNullOrEmpty(intake.SecretFor(paymentProvider)))
         {
-            PaymentProvider.Stripe => settings.Stripe.SigningSecret,
-            PaymentProvider.LemonSqueezy => settings.LemonSqueezy.SigningSecret,
-            _ => null,
-        };
-
-        if (string.IsNullOrEmpty(secret))
-        {
-            Log.SecretMissing(logger, paymentProvider);
-            return Results.Problem(
-                title: "Provider not configured",
-                detail: $"No signing secret is set for {paymentProvider}.",
-                statusCode: StatusCodes.Status503ServiceUnavailable);
+            // Answer before reading the body, as before.
+            return ToResult(await intake.ReceiveAsync(paymentProvider, [], null, null, cancellationToken).ConfigureAwait(false));
         }
 
-        var body = await ReadBodyAsync(request, settings.MaxBodyBytes, cancellationToken).ConfigureAwait(false);
+        var body = await ReadBodyAsync(request, options.Value.MaxBodyBytes, cancellationToken).ConfigureAwait(false);
         if (body is null)
         {
             return Results.Problem(
@@ -60,86 +45,34 @@ public static partial class WebhookEndpoints
                 statusCode: StatusCodes.Status413PayloadTooLarge);
         }
 
-        var now = clock.GetUtcNow();
-        var signature = paymentProvider switch
-        {
-            PaymentProvider.Stripe => StripeSignatureVerifier.Verify(
-                body,
-                request.Headers[StripeSignatureVerifier.HeaderName],
-                secret,
-                now,
-                TimeSpan.FromSeconds(settings.Stripe.ToleranceSeconds)),
-            _ => LemonSqueezySignatureVerifier.Verify(
-                body,
-                request.Headers[LemonSqueezySignatureVerifier.HeaderName],
-                secret),
-        };
+        var signatureHeader = paymentProvider == PaymentProvider.Stripe
+            ? request.Headers[StripeSignatureVerifier.HeaderName].ToString()
+            : request.Headers[LemonSqueezySignatureVerifier.HeaderName].ToString();
 
-        if (signature != SignatureResult.Valid)
+        var result = await intake.ReceiveAsync(
+            paymentProvider,
+            body,
+            signatureHeader,
+            request.Headers[LemonSqueezyEventParser.EventNameHeader].ToString(),
+            cancellationToken).ConfigureAwait(false);
+
+        return ToResult(result);
+    }
+
+    internal static IResult ToResult(IntakeResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        if (result.IsProblem)
         {
-            Log.Rejected(logger, paymentProvider, signature);
-            CountReceived(paymentProvider, "rejected");
-            return Results.Problem(
-                title: "Invalid signature",
-                detail: "The webhook signature could not be verified.",
-                statusCode: StatusCodes.Status401Unauthorized);
+            return Results.Problem(title: result.ProblemTitle, detail: result.ProblemDetail, statusCode: result.StatusCode);
         }
 
-        WebhookEvent evt;
-        try
-        {
-            evt = paymentProvider switch
-            {
-                PaymentProvider.Stripe => StripeEventParser.Parse(body, now),
-                _ => LemonSqueezyEventParser.Parse(body, request.Headers[LemonSqueezyEventParser.EventNameHeader], now),
-            };
-        }
-        catch (WebhookPayloadException ex)
-        {
-            CountReceived(paymentProvider, "unreadable");
-            return Results.Problem(
-                title: "Unreadable event",
-                detail: ex.Message,
-                statusCode: StatusCodes.Status400BadRequest);
-        }
-
-        var result = await ledger.RecordAsync(evt, cancellationToken).ConfigureAwait(false);
-        Log.Recorded(logger, paymentProvider, evt.ProviderEventId, evt.EventType, result.Outcome);
-        var accepted = result.Outcome == RecordOutcome.Recorded;
-        CountReceived(paymentProvider, accepted ? "accepted" : "duplicate");
-
-        // Tags on the request span, so App Insights can find the request for a given event.
-        var activity = System.Diagnostics.Activity.Current;
-        activity?.SetTag("hookledger.provider", paymentProvider.ToString());
-        activity?.SetTag("hookledger.event_type", evt.EventType);
-        activity?.SetTag("hookledger.webhook_id", result.Id);
-        activity?.SetTag("hookledger.duplicate", !accepted);
-
-        if (result.Outcome == RecordOutcome.Recorded)
-        {
-            try
-            {
-                await notifier.EnqueueAsync(result.Id, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // The event is safely stored. The worker's sweep finds pending events that were never queued,
-                // so the provider still gets a success and doesn't need to retry.
-                Log.EnqueueFailed(logger, ex, result.Id);
-            }
-        }
-
-        var response = new { status = result.Outcome == RecordOutcome.Recorded ? "accepted" : "duplicate", key = evt.IdempotencyKey };
-        return result.Outcome == RecordOutcome.Recorded
+        var response = new { status = result.Status, key = result.Key };
+        return result.StatusCode == StatusCodes.Status202Accepted
             ? Results.Accepted(value: response)
             : Results.Ok(response);
     }
-
-    private static void CountReceived(PaymentProvider provider, string result) =>
-        HookLedgerTelemetry.WebhooksReceived.Add(
-            1,
-            new KeyValuePair<string, object?>("provider", provider.ToString()),
-            new KeyValuePair<string, object?>("result", result));
 
     // Signatures cover the exact bytes sent, so the body is read raw, never re-serialised.
     private static async Task<byte[]?> ReadBodyAsync(HttpRequest request, int maxBytes, CancellationToken cancellationToken)
@@ -163,20 +96,5 @@ public static partial class WebhookEndpoints
         }
 
         return buffer.ToArray();
-    }
-
-    private static partial class Log
-    {
-        [LoggerMessage(Level = LogLevel.Information, Message = "{Provider} event {EventId} ({EventType}): {Outcome}")]
-        public static partial void Recorded(ILogger logger, PaymentProvider provider, string eventId, string eventType, RecordOutcome outcome);
-
-        [LoggerMessage(Level = LogLevel.Warning, Message = "{Provider} webhook rejected: {Reason}")]
-        public static partial void Rejected(ILogger logger, PaymentProvider provider, SignatureResult reason);
-
-        [LoggerMessage(Level = LogLevel.Warning, Message = "Event {WebhookId} stored but not queued; the sweep will pick it up")]
-        public static partial void EnqueueFailed(ILogger logger, Exception exception, long webhookId);
-
-        [LoggerMessage(Level = LogLevel.Error, Message = "{Provider} webhook refused: no signing secret configured")]
-        public static partial void SecretMissing(ILogger logger, PaymentProvider provider);
     }
 }

@@ -14,7 +14,8 @@ param identityClientId string
 param logAnalyticsName string
 @secure()
 param appInsightsConnectionString string
-param sqlConnectionString string
+@description('PostgreSQL connection string with no password; the app signs in with its identity.')
+param ledgerConnectionString string
 param storageAccountName string
 param queueServiceUri string
 param queueName string
@@ -57,7 +58,8 @@ var keyVaultSecrets = [
 
 var sharedEnv = [
   { name: 'AZURE_CLIENT_ID', value: identityClientId }
-  { name: 'ConnectionStrings__Ledger', value: sqlConnectionString }
+  { name: 'ConnectionStrings__Ledger', value: ledgerConnectionString }
+  { name: 'Ledger__EntraAuth', value: 'true' }
   { name: 'ConnectionStrings__Queue', value: queueServiceUri }
   { name: 'Ledger__QueueName', value: queueName }
   { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
@@ -107,7 +109,7 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
           ])
           probes: [
             {
-              // /healthz never touches the database, so probes don't keep Azure SQL awake.
+              // /healthz never touches the database, so probes don't add load to it.
               type: 'Liveness'
               httpGet: {
                 path: '/healthz'
@@ -230,7 +232,8 @@ resource migrateJob 'Microsoft.App/jobs@2025-07-01' = {
           resources: smallest
           env: [
             { name: 'AZURE_CLIENT_ID', value: identityClientId }
-            { name: 'ConnectionStrings__Ledger', value: sqlConnectionString }
+            { name: 'ConnectionStrings__Ledger', value: ledgerConnectionString }
+            { name: 'Ledger__EntraAuth', value: 'true' }
           ]
         }
       ]

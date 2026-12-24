@@ -1,6 +1,5 @@
 # Local stack: docker compose up --build
-# Needs a .env file (copy .env.example). Running SQL Server below means you
-# accept Microsoft's SQL Server Developer edition licence for local use.
+# Needs a .env file (copy .env.example).
 services:
   api:
     build:
@@ -8,17 +7,17 @@ services:
       dockerfile: src/HookLedger.Api/Dockerfile
     ports:
       - "8080:8080"
-    # SQL Server takes a few seconds to start; the API retries until the migration runs.
+    # PostgreSQL takes a few seconds to start; the API retries until the migration runs.
     restart: on-failure
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__Ledger: "Server=sqlserver,1433;Database=HookLedger;User Id=sa;Password=${SQL_SA_PASSWORD};TrustServerCertificate=True"
+      ConnectionStrings__Ledger: "Host=postgres;Database=hookledger;Username=hookledger;Password=${POSTGRES_PASSWORD}"
       ConnectionStrings__Queue: "UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://azurite"
       Webhooks__Stripe__SigningSecret: ${STRIPE_WEBHOOK_SECRET:-}
       Webhooks__LemonSqueezy__SigningSecret: ${LEMONSQUEEZY_WEBHOOK_SECRET:-}
       Admin__ApiKey: ${ADMIN_API_KEY:-}
     depends_on:
-      - sqlserver
+      - postgres
       - azurite
 
   worker:
@@ -28,22 +27,22 @@ services:
     restart: on-failure
     environment:
       DOTNET_ENVIRONMENT: Development
-      ConnectionStrings__Ledger: "Server=sqlserver,1433;Database=HookLedger;User Id=sa;Password=${SQL_SA_PASSWORD};TrustServerCertificate=True"
+      ConnectionStrings__Ledger: "Host=postgres;Database=hookledger;Username=hookledger;Password=${POSTGRES_PASSWORD}"
       ConnectionStrings__Queue: "UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://azurite"
     depends_on:
-      - sqlserver
+      - postgres
       - azurite
 
-  sqlserver:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+  postgres:
+    image: postgres:17-alpine
     environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_PID: Developer
-      MSSQL_SA_PASSWORD: ${SQL_SA_PASSWORD}
+      POSTGRES_DB: hookledger
+      POSTGRES_USER: hookledger
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
-      - "1433:1433"
+      - "5432:5432"
     volumes:
-      - sqldata:/var/opt/mssql
+      - pgdata:/var/lib/postgresql/data
 
   azurite:
     image: mcr.microsoft.com/azure-storage/azurite
@@ -54,4 +53,4 @@ services:
       - "10002:10002"
 
 volumes:
-  sqldata:
+  pgdata:

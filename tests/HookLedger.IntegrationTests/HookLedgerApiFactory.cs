@@ -13,7 +13,7 @@ namespace HookLedger.IntegrationTests;
 
 /// <summary>
 /// Runs the real API against an in-memory SQLite ledger, so the unique index is enforced by a database.
-/// Block 3 adds SQL Server in Testcontainers for the full picture.
+/// The container tests add PostgreSQL in Testcontainers for the full picture.
 /// </summary>
 public sealed class HookLedgerApiFactory : WebApplicationFactory<Program>
 {

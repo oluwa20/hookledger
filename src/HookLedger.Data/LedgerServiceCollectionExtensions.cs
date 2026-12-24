@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace HookLedger.Data;
 
@@ -18,8 +19,9 @@ public static class LedgerServiceCollectionExtensions
         services.Configure<LedgerOptions>(configuration.GetSection(LedgerOptions.SectionName));
         services.TryAddSingleton(TimeProvider.System);
 
-        services.AddDbContext<LedgerDbContext>(options =>
-            options.UseSqlServer(configuration.GetConnectionString("Ledger"), sql => sql.EnableRetryOnFailure()));
+        services.AddSingleton(_ => CreateDataSource(configuration));
+        services.AddDbContext<LedgerDbContext>((sp, options) =>
+            options.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>(), npgsql => npgsql.EnableRetryOnFailure()));
         services.AddScoped<WebhookLedger>();
         services.AddScoped<LedgerProcessor>();
 
@@ -50,6 +52,30 @@ public static class LedgerServiceCollectionExtensions
         }
 
         return new QueueClient(setting, queueName, options);
+    }
+
+    /// <summary>
+    /// "ConnectionStrings:Ledger" is a normal PostgreSQL connection string. With "Ledger:EntraAuth" set,
+    /// as in Azure, it carries no password: the app signs in with a Microsoft Entra token for its managed
+    /// identity, fetched before the old one runs out.
+    /// </summary>
+    public static NpgsqlDataSource CreateDataSource(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var builder = new NpgsqlDataSourceBuilder(configuration.GetConnectionString("Ledger"));
+        if (configuration.GetValue<bool>("Ledger:EntraAuth"))
+        {
+            var credential = CreateCredential(configuration);
+            var scope = new TokenRequestContext(["https://ossrdbms-aad.database.windows.net/.default"]);
+            builder.UsePeriodicPasswordProvider(
+                async (_, cancellationToken) =>
+                    (await credential.GetTokenAsync(scope, cancellationToken).ConfigureAwait(false)).Token,
+                successRefreshInterval: TimeSpan.FromMinutes(50),
+                failureRefreshInterval: TimeSpan.FromSeconds(10));
+        }
+
+        return builder.Build();
     }
 
     private static TokenCredential CreateCredential(IConfiguration configuration)

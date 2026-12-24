@@ -48,7 +48,7 @@ jobs:
       - name: Build
         run: dotnet build -c Release --no-restore
 
-      # Unit, in-memory integration, and Testcontainers tests (SQL Server and Azurite in Docker,
+      # Unit, in-memory integration, and Testcontainers tests (PostgreSQL and Azurite in Docker,
       # which the Ubuntu runner already has).
       - name: Test with coverage
         run: >

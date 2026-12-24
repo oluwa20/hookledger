@@ -9,7 +9,7 @@ public sealed class DesignTimeLedgerDbContextFactory : IDesignTimeDbContextFacto
     public LedgerDbContext CreateDbContext(string[] args)
     {
         var options = new DbContextOptionsBuilder<LedgerDbContext>()
-            .UseSqlServer("Server=localhost;Database=HookLedger;Integrated Security=true;TrustServerCertificate=True")
+            .UseNpgsql("Host=localhost;Database=hookledger;Username=postgres")
             .Options;
 
         return new LedgerDbContext(options);

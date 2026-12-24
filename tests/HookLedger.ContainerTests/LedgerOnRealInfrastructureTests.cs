@@ -19,7 +19,7 @@ public class LedgerOnRealInfrastructureTests(ContainersFixture fixture) : IClass
     }
 
     [Fact]
-    public async Task Migrations_build_the_schema_on_sql_server()
+    public async Task Migrations_build_the_schema_on_postgresql()
     {
         var applied = await fixture.QueryAsync(db => db.Database.GetAppliedMigrationsAsync(Ct));
 
@@ -30,13 +30,13 @@ public class LedgerOnRealInfrastructureTests(ContainersFixture fixture) : IClass
     [Fact]
     public async Task Ten_simultaneous_deliveries_of_one_event_store_one_row()
     {
-        var body = Stripe.Charge("evt_race_sql", "charge.succeeded", "ch_race");
+        var body = Stripe.Charge("evt_race_pg", "charge.succeeded", "ch_race");
 
         var statuses = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => PostAsync(body)));
 
         Assert.Equal(1, statuses.Count(s => s == HttpStatusCode.Accepted));
         Assert.Equal(9, statuses.Count(s => s == HttpStatusCode.OK));
-        Assert.Equal(1, await fixture.QueryAsync(db => db.ReceivedWebhooks.CountAsync(w => w.ProviderEventId == "evt_race_sql", Ct)));
+        Assert.Equal(1, await fixture.QueryAsync(db => db.ReceivedWebhooks.CountAsync(w => w.ProviderEventId == "evt_race_pg", Ct)));
     }
 
     [Fact]

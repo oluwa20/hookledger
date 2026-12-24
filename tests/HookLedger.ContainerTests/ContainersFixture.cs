@@ -4,12 +4,12 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.Azurite;
-using Testcontainers.MsSql;
+using Testcontainers.PostgreSql;
 
 namespace HookLedger.ContainerTests;
 
 /// <summary>
-/// Real SQL Server and Azurite in Docker, with the API pointed at them. The database is built by
+/// Real PostgreSQL and Azurite in Docker, with the API pointed at them. The database is built by
 /// the real EF migrations, so these tests also prove the migrations run. Needs Docker running.
 /// </summary>
 public sealed class ContainersFixture : IAsyncLifetime
@@ -18,7 +18,7 @@ public sealed class ContainersFixture : IAsyncLifetime
     public const string StripeSecret = "container-test-stripe-secret";
     public const string AdminKey = "container-test-admin-key";
 
-    private readonly MsSqlContainer _sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
+    private readonly PostgreSqlContainer _sql = new PostgreSqlBuilder("postgres:17-alpine").WithDatabase("hookledger").Build();
 
     private readonly AzuriteContainer _azurite = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:latest")
         .WithInMemoryPersistence()
@@ -34,7 +34,7 @@ public sealed class ContainersFixture : IAsyncLifetime
         Api = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
-            builder.UseSetting("ConnectionStrings:Ledger", _sql.GetConnectionString().Replace("Database=master", "Database=HookLedger", StringComparison.OrdinalIgnoreCase));
+            builder.UseSetting("ConnectionStrings:Ledger", _sql.GetConnectionString());
             builder.UseSetting("ConnectionStrings:Queue", _azurite.GetConnectionString());
             builder.UseSetting("Ledger:MigrateOnStartup", "true");
             builder.UseSetting("Ledger:PendingGrace", "00:00:00");

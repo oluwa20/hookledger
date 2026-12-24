@@ -11,6 +11,7 @@ builder.Services.AddHealthChecks()
     .AddCheck<ConfigReadyCheck>("config", tags: [ConfigReadyCheck.Tag]);
 builder.Services.Configure<WebhookOptions>(builder.Configuration.GetSection(WebhookOptions.SectionName));
 builder.Services.AddLedger(builder.Configuration);
+builder.Services.AddScoped<WebhookIntake>();
 builder.Services.AddHookLedgerTelemetry(
     builder.Configuration,
     serviceName: "hookledger-api",
@@ -37,7 +38,7 @@ if (migrateOnly || app.Configuration.GetValue<bool>("Ledger:MigrateOnStartup"))
 }
 
 // Liveness runs no checks; readiness checks config only. Neither touches the database,
-// so Azure SQL's free tier can auto-pause. Probe requests are left out of the traces.
+// so the database sees no load from probes. Probe requests are left out of the traces.
 app.MapHealthChecks("/healthz", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/readyz", new HealthCheckOptions { Predicate = check => check.Tags.Contains(ConfigReadyCheck.Tag) });
 
