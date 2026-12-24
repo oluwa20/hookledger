@@ -107,7 +107,8 @@ jobs:
             fi
             cat deploy-error.txt
             # Only a region that refuses the database is worth another try; anything else is a real failure.
-            if ! grep -Eq 'RegionDoesNotAllowProvisioning|ProvisioningDisabled|LocationIsOfferRestricted|LocationRestricted|SkuNotAvailable' deploy-error.txt; then exit 1; fi
+            # A region that offers this subscription no PostgreSQL versions at all answers with an empty list.
+            if ! grep -Eq 'RegionDoesNotAllowProvisioning|ProvisioningDisabled|LocationIsOfferRestricted|LocationRestricted|SkuNotAvailable|should be in: \[\]' deploy-error.txt; then exit 1; fi
             echo "::warning::The database can't be created in $db_location for this subscription; trying the next region."
             outputs=""
           done
