@@ -13,6 +13,8 @@ send a sample payment, a duplicate, or a refund that arrives before its charge,
 and watch each one go through the real pipeline on Azure. The first run after a
 quiet spell can take up to a minute while the worker wakes from zero.
 
+[![The demo page: a refund that arrived before its charge hangs aside while the late charge is checked](docs/demo.png)](https://ca-hookledger-api-dev.mangowave-fd6407b7.germanywestcentral.azurecontainerapps.io/)
+
 **What it shows:** webhook signature checks, idempotency and out-of-order
 handling done properly; tests at three levels including real PostgreSQL in
 containers; Bicep infrastructure with what-if on pull requests; GitHub Actions
@@ -24,12 +26,15 @@ queue, to the database. It runs inside Azure's free allowances, including the
 
 ## The demo
 
-The [live demo page](https://ca-hookledger-api-dev.mangowave-fd6407b7.germanywestcentral.azurecontainerapps.io/)
-is the app's own home page. The server builds each sample Stripe event, signs it
-with the real secret and sends it through the same intake as a real webhook, so
-the secret never reaches the browser. Visitors can only read the demo payments,
-each visitor gets a few sends a minute, everyone together gets 500 an hour, and
-demo rows are deleted after an hour.
+The
+[live demo page](https://ca-hookledger-api-dev.mangowave-fd6407b7.germanywestcentral.azurecontainerapps.io/)
+is the app's own home page. Each event is a slip on a hook that rides a rail
+through the signature check, the queue and the worker, into the ledger. The server
+builds each sample Stripe event, signs it with the real secret and sends it
+through the same intake as a real webhook, so the secret never reaches the
+browser. Visitors can only read the demo payments, each visitor gets a few sends a
+minute, everyone together gets 500 an hour, and demo rows are deleted after an
+hour.
 
 From a terminal, [`scripts/demo.sh`](scripts/demo.sh) sends a refund before its charge, then
 the charge, then a retry of the charge. Real output from the local stack:
