@@ -3,131 +3,154 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HookLedger: payment webhooks, written down once</title>
+  <title>HookLedger: payment webhooks, recorded once</title>
   <meta name="description" content="A live demo of HookLedger, a .NET payment-webhook ledger on Azure. Send a sample Stripe event and watch it get checked, queued, processed and recorded.">
-  <meta property="og:title" content="HookLedger: payment webhooks, written down once">
+  <meta name="theme-color" content="#ffcb1f">
+  <meta property="og:title" content="HookLedger: payment webhooks, recorded once">
   <meta property="og:description" content="Send a sample Stripe event and watch it go through a real webhook pipeline on Azure.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="demo.css">
   <script src="demo.js" defer></script>
 </head>
 <body>
-  <div class="page">
-    <header class="masthead">
-      <p class="mark"><span class="mark-glyph" aria-hidden="true">&#x2710;</span> HookLedger</p>
-      <h1>Every payment webhook, written down once.</h1>
+  <header class="top gutter">
+    <p class="brand">
+      <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><path d="M3 6h26"/><path d="M17 6v10a5.5 5.5 0 1 1-5.5 5.5"/></svg>
+      HookLedger
+    </p>
+    <nav aria-label="Project links">
+      <a href="https://github.com/oluwa20/hookledger">Source code</a>
+      <a href="https://github.com/oluwa20/hookledger/blob/main/docs/architecture.md">Architecture</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="intro gutter">
+      <h1>Payment webhooks arrive twice and out of order. The ledger still adds up.</h1>
       <p class="lede">
-        When someone pays, Stripe or Lemon Squeezy sends a message called a webhook to say so.
-        Those messages can arrive twice, late, or in the wrong order. HookLedger checks each one is
-        genuine, keeps a single copy, and applies it to the right payment whatever order it comes in.
+        When someone pays, Stripe or Lemon Squeezy sends a message called a webhook. HookLedger checks that each one
+        is genuine, keeps a single copy, and applies it to the right payment.
+        Press a button to send a sample through the live system on Azure. No real money moves.
       </p>
-      <p class="byline">
-        Built by Faisal Ali-Adebambo with .NET 10 on Azure.
-        <a href="https://github.com/oluwa20/hookledger">Read the code on GitHub</a>
-      </p>
-    </header>
+    </section>
 
-    <main>
-      <section class="try" aria-labelledby="try-title">
-        <h2 id="try-title">Try it</h2>
-        <p class="try-note">
-          Pick one. The server builds a sample Stripe event, signs it with the real secret and sends it
-          through the same pipeline as a live webhook. Nothing here touches real money.
-        </p>
-        <div class="choices">
-          <button class="choice" type="button" data-scenario="charge">
-            <span class="choice-title">A payment comes in</span>
-            <span class="choice-text">One charge for $42.00, from arrival to the ledger.</span>
-          </button>
-          <button class="choice" type="button" data-scenario="duplicate">
-            <span class="choice-title">Stripe sends it twice</span>
-            <span class="choice-text">The same event arrives again. It should be recorded once.</span>
-          </button>
-          <button class="choice" type="button" data-scenario="refund-first">
-            <span class="choice-title">The refund beats the charge</span>
-            <span class="choice-text">A refund shows up before the payment it refunds.</span>
-          </button>
+    <section class="runs gutter" id="runs" aria-label="Sample runs">
+      <div>
+        <button type="button" data-scenario="charge" aria-describedby="about-charge">Send a payment</button>
+        <p id="about-charge">One $42.00 charge, start to finish.</p>
+      </div>
+      <div>
+        <button type="button" data-scenario="duplicate" aria-describedby="about-duplicate">Send it twice</button>
+        <p id="about-duplicate">Stripe retries, so the same event comes again.</p>
+      </div>
+      <div>
+        <button type="button" data-scenario="refund-first" aria-describedby="about-refund">Send the refund first</button>
+        <p id="about-refund">The refund shows up before its charge.</p>
+      </div>
+    </section>
+
+    <section class="stage" id="stage" aria-label="The run">
+      <div class="scene" id="scene">
+        <div class="bay" aria-hidden="true"></div>
+        <div class="slips" id="slips" aria-hidden="true"></div>
+
+        <div class="gate" aria-hidden="true">
+          <svg viewBox="0 0 168 256" preserveAspectRatio="none"><path d="M8 0h152a8 8 0 0 1 8 8v18H0V8a8 8 0 0 1 8-8zM10 26h12v218H10zM146 26h12v218h-12zM0 244h32v12H0zM136 244h32v12h-32z"/></svg>
+          <span class="lamp"></span>
+          <span class="scan"></span>
         </div>
-      </section>
-
-      <section class="run" id="run" hidden aria-labelledby="run-title">
-        <div class="run-head">
-          <h2 id="run-title">This run</h2>
-          <p class="run-ref" id="run-ref"></p>
+        <div class="tray" aria-hidden="true"></div>
+        <div class="hooks" aria-hidden="true"></div>
+        <div class="worker" aria-hidden="true">
+          <span class="shutter"></span>
+          <svg viewBox="0 0 180 256" preserveAspectRatio="none"><path fill-rule="evenodd" d="M12 0h156a12 12 0 0 1 12 12v234h-10v10h-34v-10H44v10H10v-10H0V12A12 12 0 0 1 12 0zM24 22v148h132V22z"/></svg>
+          <span class="lamp"></span>
+          <svg class="gear" viewBox="0 0 48 48"><path fill-rule="evenodd" d="M40.7 20.6L46.8 21.0L46.8 27.0L40.7 27.4L38.9 32.1L43.4 36.4L39.6 40.9L34.6 37.3L30.2 39.8L30.9 45.9L25.0 47.0L23.6 41.0L18.6 40.1L15.2 45.2L10.0 42.3L12.7 36.7L9.5 32.9L3.6 34.6L1.5 29.0L7.2 26.5L7.2 21.5L1.5 19.0L3.6 13.4L9.5 15.1L12.7 11.3L10.0 5.7L15.2 2.8L18.6 7.9L23.6 7.0L25.0 1.0L30.9 2.1L30.2 8.2L34.6 10.7L39.6 7.1L43.4 11.6L38.9 15.9zM24 17a7 7 0 1 0 0 14 7 7 0 0 0 0-14z"/></svg>
         </div>
 
-        <ol class="track" id="track" aria-label="Where the event is">
-          <li class="stop" data-stop="checked">
-            <span class="stop-dot" aria-hidden="true"></span>
-            <span class="stop-name">Signature checked</span>
-            <span class="stop-detail" data-detail></span>
-          </li>
-          <li class="stop" data-stop="queued">
-            <span class="stop-dot" aria-hidden="true"></span>
-            <span class="stop-name">In the queue</span>
-            <span class="stop-detail" data-detail></span>
-          </li>
-          <li class="stop" data-stop="worker">
-            <span class="stop-dot" aria-hidden="true"></span>
-            <span class="stop-name">Worker</span>
-            <span class="stop-detail" data-detail></span>
-          </li>
-          <li class="stop" data-stop="ledger">
-            <span class="stop-dot" aria-hidden="true"></span>
-            <span class="stop-name">Ledger</span>
-            <span class="stop-detail" data-detail></span>
-          </li>
+        <ol class="stops">
+          <li data-stop="checked"><b>Signature check</b><span></span></li>
+          <li data-stop="queued"><b>Queue</b><span></span></li>
+          <li data-stop="aside"><b>Set aside</b><span></span></li>
+          <li data-stop="worker"><b>Worker</b><span></span></li>
         </ol>
+      </div>
 
-        <p class="margin-note" id="waking" hidden></p>
-        <p class="status" id="status" role="status" aria-live="polite"></p>
-
-        <div class="sheet">
-          <div class="sheet-payment" id="payment">
-            <div>
-              <p class="sheet-label">Payment</p>
-              <p class="sheet-amount empty" id="amount">Nothing on file yet</p>
-            </div>
-            <p class="stamp" id="stamp" hidden></p>
-          </div>
-
-          <table class="entries">
-            <caption class="visually-hidden">Deliveries and events for this run</caption>
-            <thead>
-              <tr><th scope="col">Time</th><th scope="col">What arrived</th><th scope="col">What HookLedger did</th></tr>
-            </thead>
-            <tbody id="entries"></tbody>
-          </table>
+      <div class="ledger" id="ledger">
+        <div class="ledger-head">
+          <h2>Ledger</h2>
+          <p id="run-ref"></p>
         </div>
+        <div class="total">
+          <p id="amount" class="empty">Nothing recorded yet</p>
+          <p id="paid-state" hidden></p>
+        </div>
+        <ol class="log" id="log" aria-label="What happened, in order"></ol>
+      </div>
+    </section>
 
-        <button class="again" id="again" type="button" hidden>Try another</button>
-      </section>
+    <section class="caption gutter">
+      <div>
+        <p id="status" role="status" aria-live="polite">The line is empty. Press a button above to send something down it.</p>
+        <p id="waking" hidden>The worker sleeps when nobody is using it, so this demo costs almost nothing to keep online. Azure looks at the queue every 30 seconds and starts the worker when there's a message, so the first event can take up to a minute. After that it's quick.</p>
+      </div>
+      <button type="button" id="again" hidden>Try another</button>
+    </section>
 
-      <section class="how" aria-labelledby="how-title">
-        <h2 id="how-title">How it's put together</h2>
-        <p>
-          An ASP.NET Core API takes the webhook, checks the signature against the provider's secret,
-          and stores the event with a unique key so a second copy is turned away. It then drops a
-          message on an Azure Storage queue and answers straight away. A separate worker picks the
-          message up and applies the event to the payment. If an event needs something that hasn't
-          arrived yet, like a refund before its charge, the worker sets it aside and comes back to it.
-        </p>
-        <p>
-          Both apps run on Azure Container Apps and sleep when idle, so the whole thing costs next to
-          nothing. GitHub Actions builds, tests and deploys every change with Bicep, signs in to Azure
-          without stored passwords, and rolls back if the check after a deploy fails. Secrets live in
-          Key Vault, the database is Azure Database for PostgreSQL, and traces go to Application Insights.
-        </p>
-        <p class="how-links">
-          <a href="https://github.com/oluwa20/hookledger">Source code</a>
-          <a href="https://github.com/oluwa20/hookledger/blob/main/docs/architecture.md">Architecture notes</a>
-        </p>
-      </section>
-    </main>
+    <section class="how gutter" aria-labelledby="how-title">
+      <h2 id="how-title">What's behind each stop</h2>
+      <dl>
+        <div>
+          <dt>Signature check</dt>
+          <dd>An ASP.NET Core API on .NET 10 checks the signature against the provider's secret. A unique key in the database turns a second copy away.</dd>
+        </div>
+        <div>
+          <dt>Queue</dt>
+          <dd>The API stores the event, drops a message on an Azure Storage queue and answers Stripe straight away, so nothing is lost if the worker is busy.</dd>
+        </div>
+        <div>
+          <dt>Worker</dt>
+          <dd>A separate app applies each event to its payment. A refund with no charge yet is set aside and picked up again when the charge arrives.</dd>
+        </div>
+        <div>
+          <dt>Ledger</dt>
+          <dd>Azure Database for PostgreSQL holds every event and payment. The app signs in with a managed identity, so it stores no database password.</dd>
+        </div>
+        <div>
+          <dt>Running it</dt>
+          <dd>Both apps are on Azure Container Apps and sleep when idle. Secrets live in Key Vault, and traces go to Application Insights.</dd>
+        </div>
+        <div>
+          <dt>Shipping it</dt>
+          <dd>GitHub Actions builds, tests and deploys every change with Bicep, and rolls back if the check after a deploy fails.</dd>
+        </div>
+      </dl>
+    </section>
+  </main>
 
-    <footer class="foot">
-      <p>Sample runs are deleted after an hour. Each visitor can send a few events a minute.</p>
-    </footer>
-  </div>
+  <footer class="gutter">
+    <p class="by">Built by Faisal Ali-Adebambo with .NET 10 on Azure.</p>
+    <p>
+      <a href="https://github.com/oluwa20/hookledger">Read the source code</a>
+      <a href="https://github.com/oluwa20/hookledger/blob/main/docs/architecture.md">See the architecture</a>
+    </p>
+    <p class="small">The server builds and signs every sample event. Samples are deleted after an hour, and each visitor can send a few a minute.</p>
+  </footer>
+
+  <template id="slip">
+    <div class="slip">
+      <div class="swing">
+        <svg class="hook" viewBox="0 0 24 44" aria-hidden="true"><circle cx="12" cy="6" r="6"/><path d="M12 10v16a7 7 0 1 1-7 7"/></svg>
+        <div class="shade"></div>
+        <div class="paper">
+          <strong></strong>
+          <span class="price"></span>
+          <span class="bars"></span>
+          <span class="mark"></span>
+        </div>
+      </div>
+    </div>
+  </template>
 </body>
 </html>
