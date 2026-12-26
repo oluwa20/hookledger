@@ -76,7 +76,11 @@ app.MapHealthChecks("/readyz", new HealthCheckOptions { Predicate = check => che
 
 // The public demo page (wwwroot) is the front door; the JSON endpoints stay as they were.
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    // Browsers keep a copy but ask if it's still current, so a deploy never mixes old styles with a new page.
+    OnPrepareResponse = file => file.Context.Response.Headers.CacheControl = "no-cache",
+});
 app.UseRateLimiter();
 
 app.MapWebhookEndpoints();

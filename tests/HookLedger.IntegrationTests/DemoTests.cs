@@ -56,6 +56,19 @@ public class DemoTests(HookLedgerApiFactory factory) : IClassFixture<HookLedgerA
         Assert.Contains("frame-ancestors 'none'", policy, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("demo.css", "text/css")]
+    [InlineData("demo.js", "text/javascript")]
+    [InlineData("fonts/archivo.woff2", "font/woff2")]
+    public async Task Page_files_are_served_and_checked_for_changes(string path, string mediaType)
+    {
+        var response = await _client.GetAsync(new Uri($"/{path}", UriKind.Relative), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(mediaType, response.Content.Headers.ContentType?.MediaType);
+        Assert.True(response.Headers.CacheControl?.NoCache);
+    }
+
     [Fact]
     public async Task A_charge_goes_through_the_real_intake_and_reaches_the_ledger()
     {
