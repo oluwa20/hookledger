@@ -95,4 +95,16 @@ public class ApiDocsTests(HookLedgerApiFactory factory) : IClassFixture<HookLedg
         Assert.DoesNotContain(HookLedgerApiFactory.LemonSqueezySecret, body, StringComparison.Ordinal);
         Assert.DoesNotContain(HookLedgerApiFactory.AdminKey, body, StringComparison.Ordinal);
     }
+
+    // If a Swagger UI update changes this style, its logo turns black until the constant is updated.
+    [Fact]
+    public async Task Swagger_logo_style_is_the_one_the_policy_allows()
+    {
+        Assert.Contains($"\"{SecurityHeaders.SwaggerLogoStyle}\"", await GetAsync("/swagger/swagger-ui-standalone-preset.js"), StringComparison.Ordinal);
+
+        var swagger = await _client.GetAsync(new Uri("/swagger/index.html", UriKind.Relative), Ct);
+        var home = await _client.GetAsync(new Uri("/", UriKind.Relative), Ct);
+        Assert.Contains("style-src 'self' 'sha256-RL3ie0nH+Lzz2YNqQN83mnU0J1ot4QL7b99vMdIX99w=';", Assert.Single(swagger.Headers.GetValues("Content-Security-Policy")), StringComparison.Ordinal);
+        Assert.Contains("style-src 'self';", Assert.Single(home.Headers.GetValues("Content-Security-Policy")), StringComparison.Ordinal);
+    }
 }
