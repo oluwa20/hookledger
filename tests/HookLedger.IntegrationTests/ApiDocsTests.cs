@@ -86,7 +86,6 @@ public class ApiDocsTests(HookLedgerApiFactory factory) : IClassFixture<HookLedg
     [Theory]
     [InlineData("/swagger/index.html")]
     [InlineData("/swagger/index.js")]
-    [InlineData("/swagger.css")]
     [InlineData("/openapi/v1.json")]
     public async Task Docs_are_public_and_hold_no_secret(string path)
     {

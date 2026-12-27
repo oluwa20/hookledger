@@ -75,17 +75,9 @@ public static class ApiDocs
             ui.RoutePrefix = "swagger";
             ui.SwaggerEndpoint("/openapi/v1.json", "HookLedger API v1");
             ui.DocumentTitle = "HookLedger API: Swagger";
-            ui.HeadContent =
-                """
-                <meta name="viewport" content="width=device-width, initial-scale=1">
-                    <meta name="description" content="The HookLedger API in Swagger: demo, webhook, admin and health endpoints you can read and try.">
-                    <meta name="theme-color" content="#ffcb1f">
-                    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
-                """;
-            ui.InjectStylesheet("/swagger.css");
+            ui.HeadContent = "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">";
             ui.EnableDeepLinking();
             ui.DisplayRequestDuration();
-            ui.DefaultModelsExpandDepth(-1);
         });
         app.MapOpenApi();
         return app;
