@@ -128,12 +128,14 @@ footer p:first-child { color: var(--ink); }
   .small { margin-top: 8px; font-size: 15px; }
   .stage { margin-inline: -8px; padding: 18px 12px; }
   .stage h2 { font-size: 18px; }
-  .label { margin-top: 12px; font-size: 15px; }
+  .label { margin-top: 10px; font-size: 15px; }
+  .stage h2 + .label { margin-top: 8px; }
   .messages, .records { gap: 8px; }
   .messages { min-height: 40px; }
   .messages li { padding: 7px 12px; font-size: 16px; }
   .paper { min-height: 280px; padding: 14px 12px 28px; font-size: 16px; }
-  .paper h3 { font-size: 16px; }
+  .paper h3 { font-size: 16px; line-height: 1.25; }
+  .paper h3 span { display: block; }
   .total b { font-size: 24px; }
   .more, .asks, .dev { padding-block: 44px; }
   .built div, .api-group { grid-template-columns: minmax(0, 1fr); }

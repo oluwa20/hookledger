@@ -25,11 +25,11 @@
       <div class="pitch">
         <h1>HookLedger stops one payment being counted twice.</h1>
         <p class="lede">
-          When a customer pays online, the payment company sends the shop a message. Sometimes that message comes
-          twice, or in the wrong order. HookLedger checks every message, so the shop's records stay right.
+          When a customer pays online, the payment company sends the shop a message. Sometimes it
+          comes twice, or in the wrong order. HookLedger checks every message, so the shop's records stay right.
         </p>
-        <button type="button" class="main" data-run="duplicate">Send a payment message twice</button>
-        <p class="small">It runs on the real system with sample data. No money moves.</p>
+        <button type="button" class="main" data-run="duplicate">Send the message twice</button>
+        <p class="small">Runs live with sample data. No money moves.</p>
       </div>
 
       <div class="stage" id="stage">
@@ -43,7 +43,7 @@
         <div class="records">
           <section class="record plain" aria-labelledby="plain-title">
             <div class="paper">
-              <h3 id="plain-title">Without HookLedger</h3>
+              <h3 id="plain-title"><span>Without</span> HookLedger</h3>
               <ul id="plain-lines">
                 <li><span>Sam paid</span><b>$42</b></li>
                 <li><span>Sam paid</span><b>$42</b></li>
@@ -54,7 +54,7 @@
           </section>
           <section class="record hook" aria-labelledby="hook-title">
             <div class="paper">
-              <h3 id="hook-title">With HookLedger</h3>
+              <h3 id="hook-title"><span>With</span> HookLedger</h3>
               <ul id="hook-lines">
                 <li><span>Sam paid</span><b>$42</b><em>Genuine</em></li>
                 <li class="out"><span>Sam paid</span><b>$42</b><em>Repeat, not counted</em></li>
