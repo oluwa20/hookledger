@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HookLedger: stops one payment being counted twice</title>
+  <meta name="description" content="Payment messages to a shop can arrive twice or in the wrong order. HookLedger checks each one, so the shop's records stay right. Try it live with sample data.">
+  <meta name="theme-color" content="#ffffff">
+  <meta property="og:title" content="HookLedger stops one payment being counted twice">
+  <meta property="og:description" content="Payment messages can arrive twice or in the wrong order. See what HookLedger does about it, live.">
+  <link rel="icon" href="favicon.svg?v=4" type="image/svg+xml">
+  <link rel="preload" href="fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="demo.css?v=4">
+  <script src="mock.js"></script>
+  <script src="demo.js?v=4" defer></script>
+</head>
+<body>
+  <header class="gutter">
+    <p class="brand"><img src="favicon.svg?v=4" width="28" height="28" alt=""> HookLedger</p>
+    <a href="#developers">For developers</a>
+  </header>
+
+  <main>
+    <section class="first gutter">
+      <div class="pitch">
+        <h1>HookLedger stops one payment being counted twice.</h1>
+        <p class="lede">
+          When a customer pays online, the payment company sends the shop a message. Sometimes that message comes
+          twice, or in the wrong order. HookLedger checks every message, so the shop's records stay right.
+        </p>
+        <button type="button" class="main" data-run="duplicate">Send a payment message twice</button>
+        <p class="small">It runs on the real system with sample data. No money moves.</p>
+      </div>
+
+      <div class="stage" id="stage">
+        <h2 id="story">Sam buys shoes for $42.00. The shop gets the message twice.</h2>
+        <ol class="messages" id="messages" aria-label="Messages the shop received">
+          <li>Sam paid $42.00</li>
+          <li>Sam paid $42.00</li>
+        </ol>
+        <div class="records">
+          <section class="record plain" aria-labelledby="plain-title">
+            <div class="paper">
+              <h3 id="plain-title">Without HookLedger</h3>
+              <ul id="plain-lines">
+                <li><span>Sam paid</span><b>$42.00</b></li>
+                <li><span>Sam paid</span><b>$42.00</b></li>
+              </ul>
+              <p class="total"><span>Shop's total</span><b id="plain-total">$84.00</b></p>
+              <p class="verdict" id="plain-verdict">Wrong. $42.00 too much.</p>
+            </div>
+          </section>
+          <section class="record hook" aria-labelledby="hook-title">
+            <div class="paper">
+              <h3 id="hook-title">With HookLedger</h3>
+              <ul id="hook-lines">
+                <li><span>Sam paid</span><b>$42.00</b></li>
+                <li class="out"><span>Sam paid</span><b>$42.00</b><em>Repeat, not counted</em></li>
+              </ul>
+              <p class="total"><span>Shop's total</span><b id="hook-total">$42.00</b></p>
+              <p class="verdict" id="hook-verdict">Right.</p>
+            </div>
+          </section>
+        </div>
+        <div class="now">
+          <p id="status" role="status" aria-live="polite">This is an example. Press the button to run it for real.</p>
+          <p id="waiting" aria-hidden="true" hidden></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="more gutter" aria-labelledby="more-title">
+      <h2 id="more-title">Two more to try</h2>
+      <div class="case">
+        <h3>The refund message comes first</h3>
+        <p>
+          Sam returns the shoes, but the refund message overtakes the payment message. A simple system finds no payment
+          to refund, drops the message, and Sam still shows as paid. HookLedger keeps the refund aside until the payment
+          turns up, then records both.
+        </p>
+        <button type="button" data-run="refund-first">Send the refund first</button>
+      </div>
+      <div class="case">
+        <h3>Nothing goes wrong</h3>
+        <p>One payment, one message. This is most days, and both sets of records come out the same.</p>
+        <button type="button" data-run="charge">Send one payment</button>
+      </div>
+    </section>
+
+    <section class="asks gutter" aria-labelledby="asks-title">
+      <h2 id="asks-title">What HookLedger asks about every message</h2>
+      <dl>
+        <div>
+          <dt>Is it genuine?</dt>
+          <dd>The payment company signs each message. If the signature is wrong, HookLedger refuses it, so nobody can fake a payment.</dd>
+        </div>
+        <div>
+          <dt>Have I seen it before?</dt>
+          <dd>Each message has its own number. If that number is already in the records, the repeat isn't counted.</dd>
+        </div>
+        <div>
+          <dt>Is something missing?</dt>
+          <dd>A refund can't be recorded before its payment. If it comes early, HookLedger holds it until the payment is in.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="dev gutter" id="developers" aria-labelledby="dev-title">
+      <h2 id="dev-title">For developers</h2>
+      <p class="lede">
+        Those messages are webhooks. HookLedger takes them from Stripe and Lemon Squeezy, verifies the signature, drops
+        duplicates, puts late and early events in order, and keeps a ledger you can replay.
+      </p>
+      <p class="links">
+        <a class="button" href="/swagger/index.html">Open Swagger</a>
+        <a href="https://github.com/oluwa20/hookledger">Source code</a>
+        <a href="https://github.com/oluwa20/hookledger/blob/main/docs/architecture.md">Architecture</a>
+      </p>
+
+      <h3 class="part">How it's built</h3>
+      <dl class="built">
+        <div><dt>API</dt><dd>ASP.NET Core on .NET 10 checks the signature, stores the event and answers Stripe straight away. A unique key in the database turns a second copy away.</dd></div>
+        <div><dt>Queue</dt><dd>An Azure Storage queue holds the work, so nothing is lost if the worker is busy.</dd></div>
+        <div><dt>Worker</dt><dd>A separate app applies each event to its payment. A refund with no charge yet is parked and picked up again when the charge arrives.</dd></div>
+        <div><dt>Database</dt><dd>Azure Database for PostgreSQL holds every event and payment. The app signs in with a managed identity, so it stores no database password.</dd></div>
+        <div><dt>Hosting</dt><dd>Both apps run on Azure Container Apps and sleep when idle. Secrets live in Key Vault, and traces go to Application Insights.</dd></div>
+        <div><dt>Releases</dt><dd>GitHub Actions builds, tests and deploys every change with Bicep, and rolls back if the check after a deploy fails.</dd></div>
+      </dl>
+
+      <h3 class="part" id="api">The endpoints</h3>
+      <div class="api-group">
+        <div>
+          <h4>Demo</h4>
+          <p>Open to everyone. Try these first.</p>
+        </div>
+        <ul>
+          <li><a href="/swagger/index.html#/Demo/StartDemoPayment"><span class="verb post">POST</span><span class="path">/demo/<wbr>payments</span><span class="does">Send a sample payment</span></a></li>
+          <li><a href="/swagger/index.html#/Demo/GetDemoPayment"><span class="verb get">GET</span><span class="path">/demo/<wbr>payments/<wbr>{paymentRef}</span><span class="does">See where it stands</span></a></li>
+          <li><a href="/swagger/index.html#/Demo/ResendDemoEvent"><span class="verb post">POST</span><span class="path">/demo/<wbr>payments/<wbr>{paymentRef}/<wbr>resend</span><span class="does">Send the same event again</span></a></li>
+          <li><a href="/swagger/index.html#/Demo/SendDemoLateCharge"><span class="verb post">POST</span><span class="path">/demo/<wbr>payments/<wbr>{paymentRef}/<wbr>charge</span><span class="does">Send the late charge</span></a></li>
+        </ul>
+      </div>
+      <div class="api-group">
+        <div>
+          <h4>Webhooks</h4>
+          <p>Signed by Stripe or Lemon Squeezy.</p>
+        </div>
+        <ul>
+          <li><a href="/swagger/index.html#/Webhooks/ReceiveWebhook"><span class="verb post">POST</span><span class="path">/webhooks/<wbr>{provider}</span><span class="does">Receive a webhook</span></a></li>
+        </ul>
+      </div>
+      <div class="api-group">
+        <div>
+          <h4>Admin</h4>
+          <p>Needs the admin key.</p>
+        </div>
+        <ul>
+          <li><a href="/swagger/index.html#/Admin/GetPayment"><span class="verb get">GET</span><span class="path">/admin/<wbr>payments/<wbr>{provider}/<wbr>{paymentRef}</span><span class="does">Look up a payment</span></a></li>
+          <li><a href="/swagger/index.html#/Admin/ListEvents"><span class="verb get">GET</span><span class="path">/admin/<wbr>events</span><span class="does">List recent events</span></a></li>
+          <li><a href="/swagger/index.html#/Admin/ReplayEvent"><span class="verb post">POST</span><span class="path">/admin/<wbr>events/<wbr>{id}/<wbr>replay</span><span class="does">Replay an event</span></a></li>
+        </ul>
+      </div>
+      <div class="api-group">
+        <div>
+          <h4>Health</h4>
+          <p>Azure calls these to check on the app.</p>
+        </div>
+        <ul>
+          <li><a href="/swagger/index.html#/Health/GetLiveness"><span class="verb get">GET</span><span class="path">/healthz</span><span class="does">Is the app running?</span></a></li>
+          <li><a href="/swagger/index.html#/Health/GetReadiness"><span class="verb get">GET</span><span class="path">/readyz</span><span class="does">Is it ready for webhooks?</span></a></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="gutter">
+    <p>Built by Faisal Ali-Adebambo.</p>
+    <p>Sample payments are deleted after an hour, and each visitor can send a few a minute.</p>
+  </footer>
+</body>
+</html>
