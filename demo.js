@@ -169,17 +169,17 @@
     say("Now the payment message turns up, late.");
     await send(`demo/payments/${run.ref}/charge`);
     line("plain", false);
-    total("plain", PRICE, "Wrong. Sam got this money back.");
+    total("plain", PRICE, "Wrong. Sam was refunded.");
     line("hook", false, "Genuine");
     const view = await poll((v) => settled(v) && v.payment.status === "Refunded");
-    note(refund, "Was kept aside, now recorded");
+    note(refund, "Kept aside, then recorded");
     finish(view, 0, "Done. The payment went in first, then the refund. Sam's $42 is recorded as paid back.");
   }
 
   const runs = {
-    duplicate: { go: runDuplicate, story: "Sam buys shoes for $42. The shop gets the message twice." },
-    "refund-first": { go: runRefundFirst, story: "Sam returns the shoes. The refund message arrives before the payment message." },
-    charge: { go: runCharge, story: "Sam buys shoes for $42. The shop gets one message." },
+    duplicate: { go: runDuplicate, story: "Sam buys shoes for $42. The message comes twice." },
+    "refund-first": { go: runRefundFirst, story: "Sam returns the shoes. The refund message comes first." },
+    charge: { go: runCharge, story: "Sam buys shoes for $42. One message comes." },
   };
 
   async function start(name) {
