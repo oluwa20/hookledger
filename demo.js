@@ -13,7 +13,7 @@
   const $ = (id) => document.getElementById(id);
   const buttons = [...document.querySelectorAll("[data-run]")];
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0 });
   const cash = (minor) => money.format(minor / 100);
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -125,7 +125,7 @@
 
   async function firstPayment() {
     message(false);
-    say("The shop gets a message: Sam paid $42.00.");
+    say("The shop gets a message: Sam paid $42.");
     run.ref = (await send("demo/payments", { scenario: "charge" })).paymentRef;
     line("plain", false);
     total("plain", PRICE);
@@ -143,7 +143,7 @@
     if (again.result === "duplicate") line("hook", false, "Repeat, not counted", true);
     else line("hook", false, `Answered: ${again.result}`);
     await sleep(900);
-    finish(await poll(settled), PRICE, "Done. Two messages came in, and HookLedger recorded Sam's $42.00 once.");
+    finish(await poll(settled), PRICE, "Done. Two messages came in, and HookLedger recorded Sam's $42 once.");
   }
 
   async function runCharge() {
@@ -173,13 +173,13 @@
     line("hook", false, "Genuine");
     const view = await poll((v) => settled(v) && v.payment.status === "Refunded");
     note(refund, "Was kept aside, now recorded");
-    finish(view, 0, "Done. The payment went in first, then the refund. Sam's $42.00 is recorded as paid back.");
+    finish(view, 0, "Done. The payment went in first, then the refund. Sam's $42 is recorded as paid back.");
   }
 
   const runs = {
-    duplicate: { go: runDuplicate, story: "Sam buys shoes for $42.00. The shop gets the message twice." },
+    duplicate: { go: runDuplicate, story: "Sam buys shoes for $42. The shop gets the message twice." },
     "refund-first": { go: runRefundFirst, story: "Sam returns the shoes. The refund message arrives before the payment message." },
-    charge: { go: runCharge, story: "Sam buys shoes for $42.00. The shop gets one message." },
+    charge: { go: runCharge, story: "Sam buys shoes for $42. The shop gets one message." },
   };
 
   async function start(name) {

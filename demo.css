@@ -45,21 +45,21 @@ button.main:hover { border-color: #182f99; background: #182f99; }
 button.main:disabled { border-color: #8391d6; color: #fff; background: #8391d6; }
 
 /* First screen: the promise on the left, the same two messages in two sets of records on the right. */
-.first { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 4.5vw, 68px); align-items: center; padding-block: 22px 60px; }
-h1 { font-size: clamp(34px, 4.1vw, 54px); font-weight: 750; }
+.first { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); gap: clamp(28px, 4vw, 60px); align-items: center; padding-block: 22px 60px; }
+h1 { font-size: clamp(34px, 3.9vw, 50px); font-weight: 750; }
 .lede { max-width: 36em; margin-top: 18px; font-size: 19px; }
 .pitch button { margin-top: 26px; }
 .small { margin-top: 12px; font-size: 16px; color: var(--soft); }
 
 .stage { padding: clamp(18px, 2.4vw, 32px); border-radius: 14px; background: var(--desk); }
-.stage h2 { font-size: 21px; line-height: 1.3; letter-spacing: 0; }
-.messages, .records { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px clamp(12px, 1.8vw, 24px); }
-.messages { min-height: 50px; margin-top: 16px; }
-.messages li { justify-self: start; padding: 10px 16px; border: 1px solid var(--line); border-radius: 16px 16px 16px 3px; background: #fff; line-height: 1.4; }
-.records { margin-top: 18px; }
+.stage h2 { font-size: 21px; line-height: 1.3; letter-spacing: 0; text-wrap: wrap; }
+.label { margin-top: 16px; font-size: 16px; color: var(--soft); }
+.messages { display: flex; flex-wrap: wrap; gap: 10px; min-height: 46px; margin-top: 6px; }
+.messages li { padding: 9px 16px; border: 1px solid var(--line); border-radius: 16px 16px 16px 3px; background: #fff; line-height: 1.4; }
+.records { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 1.8vw, 24px); margin-top: 8px; }
 .record { filter: drop-shadow(0 1px 1px rgb(27 28 30 / .16)) drop-shadow(0 6px 14px rgb(27 28 30 / .08)); }
 .paper {
-  display: flex; flex-direction: column; height: 100%; min-height: 290px; padding: 18px clamp(14px, 1.7vw, 22px) 30px; background: #fff;
+  display: flex; flex-direction: column; height: 100%; min-height: 272px; padding: 18px clamp(14px, 1.7vw, 22px) 30px; background: #fff;
   --zig: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% / 14px 100%;
   -webkit-mask: var(--zig); mask: var(--zig);
 }
@@ -71,13 +71,12 @@ h1 { font-size: clamp(34px, 4.1vw, 54px); font-weight: 750; }
 .paper li em { flex: 1 0 100%; font-size: 15px; font-style: normal; line-height: 1.35; color: var(--soft); }
 .paper li.out span, .paper li.out b { color: var(--soft); text-decoration: line-through; }
 .total { align-items: baseline; padding-top: 12px; border-top: 1px solid var(--ink); font-weight: 700; }
-.total b { font-size: 26px; line-height: 1.15; }
+.total b { padding-bottom: 3px; border-bottom: 5px double transparent; font-size: 26px; line-height: 1.15; }
 .total b.idle { font-size: 17px; font-weight: 500; line-height: 30px; color: var(--soft); }
-.verdict { min-height: 1.4em; margin-top: 10px; line-height: 1.4; }
-.plain .paper { color: #3c3f43; }
+.verdict { min-height: 1.4em; margin-top: 8px; font-weight: 700; line-height: 1.4; }
 /* Bookkeepers rule a checked total twice. */
-.hook .total b:not(.idle) { padding-bottom: 3px; border-bottom: 5px double var(--blue); }
-.hook .verdict { font-weight: 700; color: var(--blue); }
+.hook .total b:not(.idle) { border-color: var(--blue); }
+.hook .verdict { color: var(--blue); }
 
 .now { min-height: 52px; margin-top: 18px; }
 #waiting { color: var(--soft); }
@@ -129,12 +128,13 @@ footer p:first-child { color: var(--ink); }
   .small { margin-top: 8px; font-size: 15px; }
   .stage { margin-inline: -8px; padding: 18px 12px; }
   .stage h2 { font-size: 18px; }
-  .messages, .records { gap: 10px; }
-  .messages li { padding: 8px 12px; font-size: 16px; }
-  .paper { min-height: 272px; padding: 14px 12px 28px; font-size: 16px; }
+  .label { margin-top: 12px; font-size: 15px; }
+  .messages, .records { gap: 8px; }
+  .messages { min-height: 40px; }
+  .messages li { padding: 7px 12px; font-size: 16px; }
+  .paper { min-height: 262px; padding: 14px 12px 28px; font-size: 16px; }
   .paper h3 { font-size: 16px; }
-  .total { flex-direction: column; }
-  .total b { align-self: flex-start; }
+  .total b { font-size: 24px; }
   .more, .asks, .dev { padding-block: 44px; }
   .built div, .api-group { grid-template-columns: minmax(0, 1fr); }
   .api-group a { grid-template-columns: 52px minmax(0, 1fr); padding-block: 10px; }

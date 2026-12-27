@@ -33,37 +33,39 @@
       </div>
 
       <div class="stage" id="stage">
-        <h2 id="story">Sam buys shoes for $42.00. The shop gets the message twice.</h2>
-        <ol class="messages" id="messages" aria-label="Messages the shop received">
-          <li>Sam paid $42.00</li>
-          <li>Sam paid $42.00</li>
+        <h2 id="story">Sam buys shoes for $42. The shop gets the message twice.</h2>
+        <p class="label" id="arrived">What arrives</p>
+        <ol class="messages" id="messages" aria-labelledby="arrived">
+          <li>Sam paid $42</li>
+          <li>Sam paid $42</li>
         </ol>
+        <p class="label">What gets recorded</p>
         <div class="records">
           <section class="record plain" aria-labelledby="plain-title">
             <div class="paper">
               <h3 id="plain-title">Without HookLedger</h3>
               <ul id="plain-lines">
-                <li><span>Sam paid</span><b>$42.00</b></li>
-                <li><span>Sam paid</span><b>$42.00</b></li>
+                <li><span>Sam paid</span><b>$42</b></li>
+                <li><span>Sam paid</span><b>$42</b></li>
               </ul>
-              <p class="total"><span>Shop's total</span><b id="plain-total">$84.00</b></p>
-              <p class="verdict" id="plain-verdict">Wrong. $42.00 too much.</p>
+              <p class="total"><span>Shop's total</span><b id="plain-total">$84</b></p>
+              <p class="verdict" id="plain-verdict">Wrong. $42 too much.</p>
             </div>
           </section>
           <section class="record hook" aria-labelledby="hook-title">
             <div class="paper">
               <h3 id="hook-title">With HookLedger</h3>
               <ul id="hook-lines">
-                <li><span>Sam paid</span><b>$42.00</b></li>
-                <li class="out"><span>Sam paid</span><b>$42.00</b><em>Repeat, not counted</em></li>
+                <li><span>Sam paid</span><b>$42</b></li>
+                <li class="out"><span>Sam paid</span><b>$42</b><em>Repeat, not counted</em></li>
               </ul>
-              <p class="total"><span>Shop's total</span><b id="hook-total">$42.00</b></p>
+              <p class="total"><span>Shop's total</span><b id="hook-total">$42</b></p>
               <p class="verdict" id="hook-verdict">Right.</p>
             </div>
           </section>
         </div>
         <div class="now">
-          <p id="status" role="status" aria-live="polite">This is an example. Press the button to run it for real.</p>
+          <p id="status" role="status" aria-live="polite">This is an example. Press the blue button to run it for real.</p>
           <p id="waiting" aria-hidden="true" hidden></p>
         </div>
       </div>
