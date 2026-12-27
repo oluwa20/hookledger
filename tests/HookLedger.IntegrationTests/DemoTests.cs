@@ -59,7 +59,7 @@ public class DemoTests(HookLedgerApiFactory factory) : IClassFixture<HookLedgerA
     [Theory]
     [InlineData("demo.css", "text/css")]
     [InlineData("demo.js", "text/javascript")]
-    [InlineData("fonts/archivo.woff2", "font/woff2")]
+    [InlineData("fonts/atkinson-next.woff2", "font/woff2")]
     public async Task Page_files_are_served_and_checked_for_changes(string path, string mediaType)
     {
         var response = await _client.GetAsync(new Uri($"/{path}", UriKind.Relative), Ct);

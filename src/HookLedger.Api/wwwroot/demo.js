@@ -1,33 +1,23 @@
-// HookLedger demo page. Talks only to this app's /demo endpoints; the server builds and signs
-// every event, so nothing secret is ever in the browser.
+// HookLedger demo page. Talks only to this app's /demo endpoints; the server builds and signs every
+// event, so nothing secret is ever in the browser. "With HookLedger" shows what the server answers.
+// "Without HookLedger" is worked out here: what a system that trusts each message as it comes would keep.
 "use strict";
 
 (() => {
   const POLL_MS = 2000;
   const GIVE_UP_MS = 4 * 60 * 1000;
-  const WAKE_HINT_MS = 6000;
+  const WAKE_HINT_MS = 4000;
   const LATE_CHARGE_AFTER_MS = 90 * 1000;
+  const PRICE = 4200;
 
   const $ = (id) => document.getElementById(id);
-  const scene = $("scene");
-  const slips = $("slips");
-  const log = $("log");
-  const amount = $("amount");
-  const paidState = $("paid-state");
-  const wakingNote = $("waking");
-  const again = $("again");
-  const buttons = [...document.querySelectorAll("[data-scenario]")];
+  const buttons = [...document.querySelectorAll("[data-run]")];
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const narrow = matchMedia("(max-width: 1180px)");
-
-  const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
-  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0 });
+  const cash = (minor) => money.format(minor / 100);
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   let run = null;
-  let clockSkew = 0;
-
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const beat = (ms) => sleep(calm.matches ? Math.min(ms, 150) : ms);
 
   async function call(method, path, body) {
     const response = await fetch(path, {
@@ -35,9 +25,6 @@
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });
-    // The log mixes our own times with the server's, so everything is shown on the server's clock.
-    const serverDate = Date.parse(response.headers.get("Date") || "");
-    if (serverDate) clockSkew = serverDate - Date.now();
     let data = null;
     try { data = await response.json(); } catch { /* empty body */ }
     if (!response.ok) {
@@ -50,194 +37,54 @@
 
   // ---- What is on screen ----
 
-  function say(text) { $("status").textContent = text; }
+  const say = (text) => { $("status").textContent = text; };
 
-  function setStop(name, detail) {
-    document.querySelector(`[data-stop="${name}"] span`).textContent = detail;
-  }
-
-  function makeSlip(kind, at) {
-    const slip = $("slip").content.firstElementChild.cloneNode(true);
-    slip.classList.add(kind);
-    slip.dataset.at = at;
-    slip.querySelector("strong").textContent = kind === "refund" ? "Refund" : "Charge";
-    slip.querySelector(".price").textContent = kind === "refund" ? "-$42.00" : "$42.00";
-    slips.append(slip);
-    return slip;
-  }
-
-  const mark = (slip, text) => { slip.querySelector(".mark").textContent = text; };
-
-  async function move(slip, at) {
-    slip.classList.remove("sway");
-    void slip.offsetWidth; // Settle the start position, so the move is animated from it.
-    slip.dataset.at = at;
-    await beat(860);
-    if (at !== "dropped") slip.classList.add("sway");
-  }
-
-  function write(text, at, aside) {
-    // Whole-second clocks can disagree by a tick; the log never runs backwards.
-    run.lastLogAt = Math.max(at ? new Date(at).getTime() : Date.now() + clockSkew, run.lastLogAt);
-    const time = document.createElement("time");
-    time.textContent = timeFmt.format(run.lastLogAt);
-    const line = document.createElement("span");
-    line.textContent = text;
-    if (aside) line.className = "aside";
+  function add(list, ...parts) {
     const row = document.createElement("li");
-    row.className = "fresh";
-    row.append(time, line);
-    log.classList.add("used");
-    log.append(row);
+    row.className = "new";
+    row.append(...parts);
+    $(list).append(row);
+    return row;
   }
 
-  function showPayment(status, total, kept) {
-    amount.className = "";
-    if (kept === total) {
-      amount.textContent = money.format(total / 100);
-    } else {
-      amount.replaceChildren(money.format(kept / 100), " ", Object.assign(document.createElement("s"), { textContent: money.format(total / 100) }));
-    }
-    paidState.hidden = false;
-    paidState.dataset.kind = status;
-    paidState.textContent = status;
+  const make = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+
+  function line(side, isRefund, note, isOut) {
+    const row = add(`${side}-lines`, make("span", isRefund ? "Refund" : "Sam paid"), make("b", cash(isRefund ? -PRICE : PRICE)));
+    row.append(make("em", note || ""));
+    row.classList.toggle("out", Boolean(isOut));
+    return row;
   }
 
-  function clearLine() {
-    slips.replaceChildren();
-    log.replaceChildren();
-    log.classList.remove("used");
-    amount.textContent = "Nothing recorded yet";
-    amount.className = "empty";
-    paidState.hidden = true;
-    wakingNote.hidden = true;
-    again.hidden = true;
-    $("run-ref").textContent = "";
-    scene.dataset.gate = "";
-    document.querySelector('[data-stop="aside"]').classList.remove("on");
-    setStop("checked", "Ready");
-    setStop("queued", "Empty");
-    setStop("aside", "");
-    if (scene.dataset.worker !== "awake") setStop("worker", "Sleeps when idle");
-    else setStop("worker", "Ready");
+  const note = (row, text) => { row.querySelector("em").textContent = text; };
+
+  const message = (isRefund) => add("messages", isRefund ? `Sam was refunded ${cash(PRICE)}` : `Sam paid ${cash(PRICE)}`);
+
+  function total(side, minor, verdict) {
+    const box = $(`${side}-total`);
+    box.className = minor === null ? "idle" : "";
+    box.textContent = minor === null ? "Not yet" : cash(minor);
+    $(`${side}-verdict`).textContent = verdict || "";
   }
 
-  // ---- Moves happen one after another, however quickly the server gets through its work ----
+  // ---- Following the server ----
 
-  const onLine = (step) => {
-    run.line = run.line.then(step);
-    return run.line;
-  };
-
-  // Brings a slip to the signature check while the request is on its way, then sends it on.
-  async function deliver(slip, request) {
-    scene.dataset.gate = "";
-    const arriving = move(slip, "gate").then(() => { scene.dataset.gate = "checking"; });
-    setStop("checked", "Checking");
-    let result;
-    try {
-      result = await request;
-    } finally {
-      await arriving;
-    }
-    await beat(650);
-    return result;
-  }
-
-  async function accept(slip, text) {
-    scene.dataset.gate = "ok";
-    setStop("checked", "Genuine");
-    mark(slip, "Signed");
-    write(text);
-    await beat(450);
-    await move(slip, "queue");
-  }
-
-  const slipFor = (event) => event.type === "charge.refunded" ? run.refund : run.charge;
-  const nameOf = (event) => event.type === "charge.refunded" ? "Refund" : "Charge";
-
-  async function intoWorker(slip) {
-    if (scene.dataset.worker !== "awake") {
-      scene.dataset.worker = "awake";
-      setStop("worker", "Awake");
-      await beat(700);
-    }
-    setStop("queued", "Picked up");
-    await move(slip, "worker");
-    await beat(500);
-  }
-
-  async function playParked(event) {
-    const slip = slipFor(event);
-    await intoWorker(slip);
-    write("Set aside: no charge on file for it yet.", null, true);
-    document.querySelector('[data-stop="aside"]').classList.add("on");
-    setStop("aside", "Waiting for its charge");
-    setStop("worker", "Set the refund aside");
-    mark(slip, "On hold");
-    await move(slip, "aside");
-  }
-
-  async function playSettled(event, view) {
-    const slip = slipFor(event);
-    const isRefund = slip === run.refund;
-    await intoWorker(slip);
-    if (isRefund) document.querySelector('[data-stop="aside"]').classList.remove("on");
-
-    if (event.status !== "Applied") {
-      write(event.status === "Failed" ? `Failed: ${event.note || "see the logs"}` : `Left alone: ${event.note || "nothing to change"}`, event.processedAt, true);
-      slip.remove();
-      return;
-    }
-
-    run.applied += 1;
-    mark(slip, "Applied");
-    setStop("worker", run.applied === 1 ? "Applied 1 event" : `Applied ${run.applied} events`);
-    await beat(350);
-    await move(slip, "ledger");
-    slip.remove();
-
-    if (isRefund) write(event.attempts > 1 ? "Refund applied, now the charge is in." : "Refund applied to the payment.", event.processedAt);
-    else write("Charge applied to the payment.", event.processedAt);
-
-    const payment = view.payment;
-    if (!payment) return;
-    // The refund's own slip hasn't reached the ledger yet, so the payment still reads as paid.
-    if (!isRefund && run.refund) showPayment("Paid", payment.amountMinor, payment.amountMinor);
-    else showPayment(payment.status, payment.amountMinor, payment.amountMinor - payment.refundedMinor);
-  }
-
-  const isWaiting = (event) => event.status === "Pending" || event.status === "Parked";
-
-  function follow(view) {
-    const news = view.events.filter((e) => e.status !== "Pending" && run.seen.get(e.eventId) !== e.status);
-    // The worker applies the charge before the refund that was waiting for it.
-    news.sort((a, b) => (nameOf(a) === "Refund") - (nameOf(b) === "Refund"));
-    for (const event of news) {
-      run.seen.set(event.eventId, event.status);
-      onLine(() => event.status === "Parked" ? playParked(event) : playSettled(event, view));
-    }
-    run.pending = view.events.filter((e) => e.status === "Pending").length;
-    if (!run.pending) {
-      wakingNote.hidden = true;
-      if (scene.dataset.worker === "waking") scene.dataset.worker = "";
-    }
-  }
-
-  // Runs every second while a message waits, so a sleeping worker never looks like a stuck page.
+  // Runs every second while the server works, so a sleeping worker never looks like a stuck page.
   function showWait() {
     if (!run || !run.pending) return;
     const waited = Date.now() - run.lastSendAt;
-    if (waited < 2500) return;
-    setStop("queued", run.pending === 1 ? "1 message waiting" : `${run.pending} messages waiting`);
-    if (waited < WAKE_HINT_MS || run.applied || run.seen.size) return;
-    scene.dataset.worker = "waking";
-    setStop("worker", `Waking up, ${Math.round(waited / 1000)} s so far`);
-    wakingNote.hidden = false;
+    if (waited < WAKE_HINT_MS) return;
+    if (!run.hinted) {
+      run.hinted = true;
+      say("The message is safe. HookLedger is waking up to record it, because it sleeps when nobody is using it. That can take up to a minute.");
+    }
+    $("waiting").hidden = false;
+    $("waiting").textContent = `${Math.round(waited / 1000)} seconds so far`;
   }
   setInterval(showWait, 1000);
 
   async function poll(isFinished) {
+    run.pending = true;
     while (Date.now() - run.startedAt < GIVE_UP_MS) {
       let view = null;
       try {
@@ -246,130 +93,118 @@
         if (error.status === 429) { say(error.message); await sleep(10000); continue; }
         if (error.status !== 404) say("Lost touch with the server for a moment. Trying again.");
       }
-      if (view) {
-        follow(view);
-        if (isFinished(view)) {
-          await run.line;
-          return view;
-        }
+      if (view && isFinished(view)) {
+        run.pending = false;
+        $("waiting").hidden = true;
+        return view;
       }
       await sleep(POLL_MS);
     }
-    return null;
+    throw new Error("this is taking longer than it should. Please try again in a minute.");
   }
 
-  const allSettled = (view) => !view.events.some(isWaiting);
-  const TOO_LONG = "This is taking longer than it should. The worker may be busy, so try again in a minute.";
+  const isWaiting = (event) => event.status === "Pending" || event.status === "Parked";
+  const settled = (view) => view.payment && !view.events.some(isWaiting);
+  const parked = (view) => view.events.some((event) => event.status === "Parked");
+  const left = (view) => view.payment.amountMinor - view.payment.refundedMinor;
 
   async function send(path, body) {
     const result = await call("POST", path, body);
     run.lastSendAt = Date.now();
-    run.pending = Math.max(run.pending, 1);
     return result;
+  }
+
+  // The verdict compares the server's own figure with what Sam should end up paying.
+  function finish(view, expected, text) {
+    const kept = left(view);
+    total("hook", kept, kept === expected ? "Right." : `Not what we expected: ${cash(expected)}.`);
+    say(text);
   }
 
   // ---- The three runs ----
 
-  async function start(scenario, slip) {
-    const sent = await deliver(slip, send("demo/payments", { scenario }));
-    run.ref = sent.paymentRef;
-    $("run-ref").textContent = run.ref;
-  }
-
-  async function sendCharge() {
-    run.charge = makeSlip("charge", "out");
-    await start("charge", run.charge);
-    say("The signature is genuine. HookLedger stores the charge, queues it and answers Stripe at once.");
-    await accept(run.charge, "Charge arrived, checked and queued.");
-  }
-
-  async function runCharge() {
-    await sendCharge();
-    const view = await poll(allSettled);
-    say(view ? "Done. One charge, recorded once, and the payment is marked paid." : TOO_LONG);
+  async function firstPayment() {
+    message(false);
+    say("The shop gets a message: Sam paid $42.");
+    run.ref = (await send("demo/payments", { scenario: "charge" })).paymentRef;
+    line("plain", false);
+    total("plain", PRICE);
+    return line("hook", false, "Genuine");
   }
 
   async function runDuplicate() {
-    await sendCharge();
-    say("Stripe isn't sure the first one landed, so it sends the same event again.");
-    const copy = makeSlip("charge", "out");
-    const second = await deliver(copy, send(`demo/payments/${run.ref}/resend`));
-    if (second.result === "duplicate") {
-      scene.dataset.gate = "copy";
-      setStop("checked", "Copy turned away");
-      mark(copy, "Copy");
-      write("Same charge again. A copy, not stored.", null, true);
-      say("HookLedger has seen this event before. It tells Stripe all is well and drops the copy.");
-      await beat(500);
-      await move(copy, "dropped");
-    } else {
-      write(`The second delivery was answered: ${second.result}.`);
-    }
-    const view = await poll(allSettled);
-    say(view ? "Done. Two deliveries, one event in the ledger, and the customer's payment counted once." : TOO_LONG);
+    await firstPayment();
+    await sleep(1600);
+    message(false);
+    say("The same message comes again.");
+    const again = await send(`demo/payments/${run.ref}/resend`);
+    line("plain", false);
+    total("plain", 2 * PRICE, `Wrong. ${cash(PRICE)} too much.`);
+    if (again.result === "duplicate") line("hook", false, "Repeat, not counted", true);
+    else line("hook", false, `Answered: ${again.result}`);
+    await sleep(900);
+    finish(await poll(settled), PRICE, "Done. Two messages came in, and HookLedger recorded Sam's $42 once.");
+  }
+
+  async function runCharge() {
+    await firstPayment();
+    $("plain-verdict").textContent = "Right.";
+    finish(await poll(settled), PRICE, "Done. One message came in, and the payment is recorded once.");
   }
 
   async function runRefundFirst() {
-    run.refund = makeSlip("refund", "out");
-    await start("refund-first", run.refund);
-    say("The refund got here first. Watch what the worker does with a refund for a payment it has never seen.");
-    await accept(run.refund, "Refund arrived, checked and queued.");
-    const startedWaiting = Date.now();
-    await poll((view) => view.events.some((e) => e.status !== "Pending") || Date.now() - startedWaiting > LATE_CHARGE_AFTER_MS);
+    message(true);
+    say("The shop gets a refund message, but it has no payment from Sam yet.");
+    run.ref = (await send("demo/payments", { scenario: "refund-first" })).paymentRef;
+    const refund = line("hook", true, "Genuine");
+    line("plain", true, "No payment found, dropped", true);
+    total("plain", 0);
+    const since = Date.now();
+    await poll((view) => parked(view) || settled(view) || Date.now() - since > LATE_CHARGE_AFTER_MS);
+    note(refund, "Kept aside for its payment");
+    say("HookLedger keeps the refund aside, because its payment hasn't arrived.");
+    await sleep(2400);
 
-    say("Now the charge turns up, late.");
-    await beat(900);
-    run.charge = makeSlip("charge", "out");
-    await deliver(run.charge, send(`demo/payments/${run.ref}/charge`));
-    await accept(run.charge, "Charge arrived late, checked and queued.");
-    const view = await poll((v) => allSettled(v) && v.payment && v.payment.status === "Refunded");
-    say(view ? "Done. The charge went in first, then the refund that was waiting. The payment ends up refunded, as it should." : TOO_LONG);
+    message(false);
+    say("Now the payment message turns up, late.");
+    await send(`demo/payments/${run.ref}/charge`);
+    line("plain", false);
+    total("plain", PRICE, "Wrong. Sam was refunded.");
+    line("hook", false, "Genuine");
+    const view = await poll((v) => settled(v) && v.payment.status === "Refunded");
+    note(refund, "Kept aside, then recorded");
+    finish(view, 0, "Done. The payment went in first, then the refund. Sam's $42 is recorded as paid back.");
   }
 
-  const runs = { charge: runCharge, duplicate: runDuplicate, "refund-first": runRefundFirst };
+  const runs = {
+    duplicate: { go: runDuplicate, story: "Sam buys shoes for $42. The message comes twice." },
+    "refund-first": { go: runRefundFirst, story: "Sam returns the shoes. The refund message comes first." },
+    charge: { go: runCharge, story: "Sam buys shoes for $42. One message comes." },
+  };
 
-  async function startRun(scenario) {
-    run = {
-      ref: "", charge: null, refund: null, line: Promise.resolve(), seen: new Map(),
-      startedAt: Date.now(), lastSendAt: Date.now(), pending: 0, applied: 0, lastLogAt: 0,
-    };
-    clearLine();
-    for (const button of buttons) {
-      button.disabled = true;
-      button.setAttribute("aria-pressed", String(button.dataset.scenario === scenario));
-    }
-    say("Sending the sample event.");
-    if (narrow.matches) $("stage").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" });
+  async function start(name) {
+    run = { ref: "", startedAt: Date.now(), lastSendAt: Date.now(), pending: false, hinted: false };
+    $("story").textContent = runs[name].story;
+    for (const list of ["messages", "plain-lines", "hook-lines"]) $(list).replaceChildren();
+    total("plain", null);
+    total("hook", null);
+    $("waiting").hidden = true;
+    for (const button of buttons) button.disabled = true;
+
+    const stage = $("stage");
+    const box = stage.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > innerHeight) stage.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" });
 
     try {
-      await runs[scenario]();
+      await runs[name].go();
     } catch (error) {
       say(error.status === 429 || error.status === 503 ? error.message : `Something went wrong: ${error.message}`);
-      scene.dataset.gate = "";
-      setStop("checked", "");
     } finally {
-      run.pending = 0;
-      wakingNote.hidden = true;
-      if (scene.dataset.worker === "waking") {
-        scene.dataset.worker = "";
-        setStop("worker", "Sleeps when idle");
-      }
-      for (const button of buttons) {
-        button.disabled = false;
-        button.removeAttribute("aria-pressed");
-      }
-      again.hidden = false;
+      run.pending = false;
+      $("waiting").hidden = true;
+      for (const button of buttons) button.disabled = false;
     }
   }
 
-  for (const button of buttons) button.addEventListener("click", () => startRun(button.dataset.scenario));
-
-  again.addEventListener("click", () => {
-    $("runs").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
-    buttons[0].focus({ preventScroll: true });
-  });
-
-  // Before the first run: one slip hangs at the start of the line.
-  clearLine();
-  makeSlip("charge", "wait");
+  for (const button of buttons) button.addEventListener("click", () => start(button.dataset.run));
 })();
