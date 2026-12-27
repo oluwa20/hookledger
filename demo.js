@@ -50,7 +50,7 @@
   const make = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
 
   function line(side, isRefund, note, isOut) {
-    const row = add(`${side}-lines`, make("span", isRefund ? "Refund to Sam" : "Sam paid"), make("b", cash(isRefund ? -PRICE : PRICE)));
+    const row = add(`${side}-lines`, make("span", isRefund ? "Refund" : "Sam paid"), make("b", cash(isRefund ? -PRICE : PRICE)));
     row.append(make("em", note || ""));
     row.classList.toggle("out", Boolean(isOut));
     return row;

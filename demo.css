@@ -56,15 +56,17 @@ h1 { font-size: clamp(34px, 3.9vw, 50px); font-weight: 750; }
 .label { margin-top: 16px; font-size: 16px; color: var(--soft); }
 .messages { display: flex; flex-wrap: wrap; gap: 10px; min-height: 46px; margin-top: 6px; }
 .messages li { padding: 9px 16px; border: 1px solid var(--line); border-radius: 16px 16px 16px 3px; background: #fff; line-height: 1.4; }
-.records { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 1.8vw, 24px); margin-top: 8px; }
+.records { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(12px, 1.8vw, 24px); grid-template-rows: auto minmax(130px, 1fr) auto auto; margin-top: 8px; }
+/* Both sheets share their rows, so the two totals always sit side by side. */
+.record, .paper { display: grid; grid-row: span 4; grid-template-rows: subgrid; }
 .record { filter: drop-shadow(0 1px 1px rgb(27 28 30 / .16)) drop-shadow(0 6px 14px rgb(27 28 30 / .08)); }
 .paper {
-  display: flex; flex-direction: column; height: 100%; min-height: 294px; padding: 18px clamp(14px, 1.7vw, 22px) 30px; background: #fff;
+  align-content: start; padding: 18px clamp(14px, 1.7vw, 22px) 30px; background: #fff;
   --zig: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% / 14px 100%;
   -webkit-mask: var(--zig); mask: var(--zig);
 }
 .paper h3 { padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 18px; line-height: 1.3; }
-.paper ul { flex: 1; padding-block: 8px; }
+.paper ul { padding-block: 8px; }
 .paper li, .total { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 10px; }
 .paper li { padding-block: 5px; }
 .paper li b { font-weight: 500; }
@@ -130,10 +132,12 @@ footer p:first-child { color: var(--ink); }
   .stage h2 { font-size: 18px; }
   .label { margin-top: 10px; font-size: 15px; }
   .stage h2 + .label { margin-top: 8px; }
-  .messages, .records { gap: 8px; }
+  .messages { gap: 8px; }
+  .records { column-gap: 8px; }
   .messages { min-height: 40px; }
   .messages li { padding: 7px 12px; font-size: 16px; }
-  .paper { min-height: 280px; padding: 14px 12px 28px; font-size: 16px; }
+  .records { grid-template-rows: auto minmax(116px, 1fr) auto auto; }
+  .paper { padding: 14px 12px 28px; font-size: 16px; }
   .paper h3 { font-size: 16px; line-height: 1.25; }
   .paper h3 span { display: block; }
   .total b { font-size: 24px; }
