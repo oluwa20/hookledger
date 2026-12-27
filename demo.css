@@ -32,7 +32,8 @@ a:hover { text-decoration-thickness: 2px; }
 
 header { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-block: 18px; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; }
-header a { padding-block: 10px; }
+.brand img { flex: none; }
+header a { flex: none; padding-block: 10px; }
 
 button, .button {
   display: inline-block; min-height: 48px; padding: 11px 20px; border: 2px solid var(--ink); border-radius: 8px;
