@@ -15,6 +15,9 @@ quiet spell can take up to a minute while the worker wakes from zero.
 
 [![The demo page: a refund that arrived before its charge hangs aside while the late charge is checked](docs/demo.png)](https://ca-hookledger-api-dev.mangowave-fd6407b7.germanywestcentral.azurecontainerapps.io/)
 
+**[Open the API in Swagger](https://ca-hookledger-api-dev.mangowave-fd6407b7.germanywestcentral.azurecontainerapps.io/swagger/index.html)**:
+every endpoint with its examples and answers. The demo ones run live from the page, with no key.
+
 **What it shows:** webhook signature checks, idempotency and out-of-order
 handling done properly; tests at three levels including real PostgreSQL in
 containers; Bicep infrastructure with what-if on pull requests; GitHub Actions
@@ -85,6 +88,28 @@ are in [`docs/architecture.md`](docs/architecture.md). Two decisions are
 written up: [Storage queues over Service Bus](docs/decisions/0001-storage-queues-over-service-bus.md)
 and [Container Apps over App Service or Functions](docs/decisions/0002-container-apps.md).
 
+## The API
+
+[Swagger UI](https://ca-hookledger-api-dev.mangowave-fd6407b7.germanywestcentral.azurecontainerapps.io/swagger/index.html)
+is part of the app at `/swagger`, over an OpenAPI 3.1 document at `/openapi/v1.json`.
+The document is generated from the endpoints themselves, so it can't drift from the
+code, and a test checks that the demo page lists the same endpoints.
+
+| Endpoint | Use | Who can call it |
+| --- | --- | --- |
+| `POST /demo/payments` | Send a sample payment | Anyone, rate limited |
+| `GET /demo/payments/{paymentRef}` | See where a sample payment stands | Anyone, rate limited |
+| `POST /demo/payments/{paymentRef}/resend` | Send the same event again | Anyone, rate limited |
+| `POST /demo/payments/{paymentRef}/charge` | Send the late charge of a refund-first run | Anyone, rate limited |
+| `POST /webhooks/{provider}` | Receive a Stripe or Lemon Squeezy webhook | The provider, by signature |
+| `GET /admin/payments/{provider}/{paymentRef}` | A payment's state and every event behind it | Admin key |
+| `GET /admin/events?status=parked` | Recent events, by status | Admin key |
+| `POST /admin/events/{id}/replay` | Send an event back through processing | Admin key |
+| `GET /healthz`, `GET /readyz` | Liveness and readiness probes | Azure, and anyone |
+
+For the admin endpoints, press **Authorize** in Swagger and enter the key. The page
+never contains it and doesn't keep it.
+
 ## Webhook intake
 
 `POST /webhooks/stripe` and `POST /webhooks/lemonsqueezy` read the raw body,
@@ -134,14 +159,9 @@ Anything else is kept as received and marked `Ignored`.
 
 ### Admin endpoints
 
-Send the key from `Admin:ApiKey` in an `X-Admin-Key` header. With no key set,
-these endpoints return 404. (Entra ID sign-in is on the list below.)
-
-| Endpoint | Use |
-| --- | --- |
-| `GET /admin/payments/{provider}/{paymentRef}` | A payment's state and every event behind it |
-| `GET /admin/events?status=parked` | Recent events, by status |
-| `POST /admin/events/{id}/replay` | Send an event back through processing |
+Send the key from `Admin:ApiKey` in an `X-Admin-Key` header, or through
+Swagger's Authorize button. With no key set, these endpoints return 404.
+(Entra ID sign-in is on the list below.)
 
 ## CI
 
@@ -209,7 +229,7 @@ intake request, the queue hop and the ledger write together.
 
 ## Stack
 
-.NET 10, ASP.NET Core minimal APIs, EF Core with Npgsql, Azure Container Apps,
+.NET 10, ASP.NET Core minimal APIs, OpenAPI with Swagger UI, EF Core with Npgsql, Azure Container Apps,
 Azure Database for PostgreSQL, Azure Storage queues, Key Vault, managed identity,
 Application Insights (OpenTelemetry), Bicep, GitHub Actions.
 
@@ -252,7 +272,7 @@ Schema changes are EF Core migrations in `src/HookLedger.Data/Migrations`
 (`dotnet tool restore`, then `dotnet ef migrations add <Name> --project src/HookLedger.Data`).
 
 `GET /healthz` returns 200 and never touches the database.
-`GET /` is the demo page.
+`GET /` is the demo page and `GET /swagger` the API docs.
 
 ## Repository layout
 
@@ -282,6 +302,7 @@ docs/                              architecture, decisions, Azure setup, runbook
 - [x] Block 9: Dependabot, CodeQL, architecture diagram, decision records
 - [x] Block 10: demo script, runbook, finished README
 - [x] Block 11: free PostgreSQL in place of Azure SQL, public demo page
+- [x] Block 12: OpenAPI document and Swagger UI, endpoints on the demo page
 
 ## What I'd add next
 

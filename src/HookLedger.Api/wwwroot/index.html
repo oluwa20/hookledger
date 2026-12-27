@@ -10,8 +10,8 @@
   <meta property="og:description" content="Send a sample Stripe event and watch it go through a real webhook pipeline on Azure.">
   <link rel="icon" href="favicon.svg?v=2" type="image/svg+xml">
   <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="demo.css?v=2">
-  <script src="demo.js?v=2" defer></script>
+  <link rel="stylesheet" href="demo.css?v=3">
+  <script src="demo.js?v=3" defer></script>
 </head>
 <body>
   <header class="top gutter">
@@ -20,6 +20,7 @@
       HookLedger
     </p>
     <nav aria-label="Project links">
+      <a href="/swagger/index.html">API docs</a>
       <a href="https://github.com/oluwa20/hookledger">Source code</a>
       <a href="https://github.com/oluwa20/hookledger/blob/main/docs/architecture.md">Architecture</a>
     </nav>
@@ -127,11 +128,64 @@
         </div>
       </dl>
     </section>
+
+    <section class="api gutter" id="api" aria-labelledby="api-title">
+      <div class="api-head">
+        <div>
+          <h2 id="api-title">Call it yourself</h2>
+          <p>Every endpoint is in Swagger, with examples you can run against the live system.</p>
+        </div>
+        <a class="open-swagger" href="/swagger/index.html">Open Swagger</a>
+      </div>
+      <div class="api-group">
+        <div>
+          <h3>Demo</h3>
+          <p>Open to everyone. Try these first.</p>
+        </div>
+        <ul>
+          <li><a href="/swagger/index.html#/Demo/StartDemoPayment"><span class="verb post">POST</span><span class="path">/demo/<wbr>payments</span><span class="does">Send a sample payment</span></a></li>
+          <li><a href="/swagger/index.html#/Demo/GetDemoPayment"><span class="verb get">GET</span><span class="path">/demo/<wbr>payments/<wbr>{paymentRef}</span><span class="does">See where it stands</span></a></li>
+          <li><a href="/swagger/index.html#/Demo/ResendDemoEvent"><span class="verb post">POST</span><span class="path">/demo/<wbr>payments/<wbr>{paymentRef}/<wbr>resend</span><span class="does">Send the same event again</span></a></li>
+          <li><a href="/swagger/index.html#/Demo/SendDemoLateCharge"><span class="verb post">POST</span><span class="path">/demo/<wbr>payments/<wbr>{paymentRef}/<wbr>charge</span><span class="does">Send the late charge</span></a></li>
+        </ul>
+      </div>
+      <div class="api-group">
+        <div>
+          <h3>Webhooks</h3>
+          <p>Signed by Stripe or Lemon Squeezy.</p>
+        </div>
+        <ul>
+          <li><a href="/swagger/index.html#/Webhooks/ReceiveWebhook"><span class="verb post">POST</span><span class="path">/webhooks/<wbr>{provider}</span><span class="does">Receive a webhook</span></a></li>
+        </ul>
+      </div>
+      <div class="api-group">
+        <div>
+          <h3>Admin</h3>
+          <p>Needs the admin key.</p>
+        </div>
+        <ul>
+          <li><a href="/swagger/index.html#/Admin/GetPayment"><span class="verb get">GET</span><span class="path">/admin/<wbr>payments/<wbr>{provider}/<wbr>{paymentRef}</span><span class="does">Look up a payment</span></a></li>
+          <li><a href="/swagger/index.html#/Admin/ListEvents"><span class="verb get">GET</span><span class="path">/admin/<wbr>events</span><span class="does">List recent events</span></a></li>
+          <li><a href="/swagger/index.html#/Admin/ReplayEvent"><span class="verb post">POST</span><span class="path">/admin/<wbr>events/<wbr>{id}/<wbr>replay</span><span class="does">Replay an event</span></a></li>
+        </ul>
+      </div>
+      <div class="api-group">
+        <div>
+          <h3>Health</h3>
+          <p>Azure calls these to check on the app.</p>
+        </div>
+        <ul>
+          <li><a href="/swagger/index.html#/Health/GetLiveness"><span class="verb get">GET</span><span class="path">/healthz</span><span class="does">Is the app running?</span></a></li>
+          <li><a href="/swagger/index.html#/Health/GetReadiness"><span class="verb get">GET</span><span class="path">/readyz</span><span class="does">Is it ready for webhooks?</span></a></li>
+        </ul>
+      </div>
+    </section>
   </main>
 
   <footer class="gutter">
     <p class="by">Built by Faisal Ali-Adebambo with .NET 10 on Azure.</p>
     <p>
+      <a href="/swagger/index.html">Open the API in Swagger</a>
       <a href="https://github.com/oluwa20/hookledger">Read the source code</a>
       <a href="https://github.com/oluwa20/hookledger/blob/main/docs/architecture.md">See the architecture</a>
     </p>

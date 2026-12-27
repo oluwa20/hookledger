@@ -9,6 +9,7 @@ using OpenTelemetry.Trace;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();
+builder.Services.AddApiDocs();
 builder.Services.AddHealthChecks()
     .AddCheck<ConfigReadyCheck>("config", tags: [ConfigReadyCheck.Tag]);
 builder.Services.Configure<WebhookOptions>(builder.Configuration.GetSection(WebhookOptions.SectionName));
@@ -82,6 +83,9 @@ app.UseStaticFiles(new StaticFileOptions
     OnPrepareResponse = file => file.Context.Response.Headers.CacheControl = "no-cache",
 });
 app.UseRateLimiter();
+
+// Swagger UI at /swagger, over the OpenAPI document at /openapi/v1.json.
+app.UseApiDocs();
 
 app.MapWebhookEndpoints();
 app.MapAdminEndpoints();

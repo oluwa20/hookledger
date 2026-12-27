@@ -45,17 +45,83 @@ public static partial class DemoEndpoints
 
     private const long AmountMinor = 4200;
 
+    private const string RefMeaning = "The `paymentRef` from the answer to *Send a sample payment*.";
+    private const string NotADemo = "Not a demo payment, or it is older than an hour and has been deleted.";
+    private const string TooMany = "Too many tries in a minute, or the demo is busy. Wait a moment and go again.";
+
+    private const string SentExample =
+        """{ "paymentRef": "ch_demo_e68ac78bbb7618be", "eventType": "charge.succeeded", "result": "accepted", "httpStatus": 202 }""";
+
+    private const string ViewExample =
+        """
+        {
+          "paymentRef": "ch_demo_e68ac78bbb7618be",
+          "payment": { "status": "Paid", "amountMinor": 4200, "refundedMinor": 0, "currency": "usd", "updatedAt": "2026-12-26T16:24:10Z" },
+          "events": [
+            { "eventId": "evt_demo_e68ac78bbb7618be_charge", "type": "charge.succeeded", "status": "Applied", "attempts": 1, "receivedAt": "2026-12-26T16:24:09Z", "processedAt": "2026-12-26T16:24:10Z", "note": null }
+          ]
+        }
+        """;
+
     // Cleanup runs on writes, at most once a minute per replica.
     private static long s_lastCleanupTicks;
 
     public static IEndpointRouteBuilder MapDemoEndpoints(this IEndpointRouteBuilder app)
     {
-        var demo = app.MapGroup("/demo").AddEndpointFilter(RequireEnabledAsync);
+        var demo = app.MapGroup("/demo").AddEndpointFilter(RequireEnabledAsync).WithTags(ApiDocs.DemoTag);
 
-        demo.MapPost("/payments", StartAsync).RequireRateLimiting(WritePolicy);
-        demo.MapPost("/payments/{paymentRef}/resend", ResendAsync).RequireRateLimiting(WritePolicy);
-        demo.MapPost("/payments/{paymentRef}/charge", SendLateChargeAsync).RequireRateLimiting(WritePolicy);
-        demo.MapGet("/payments/{paymentRef}", GetAsync).RequireRateLimiting(ReadPolicy);
+        demo.MapPost("/payments", StartAsync).RequireRateLimiting(WritePolicy)
+            .WithName("StartDemoPayment")
+            .WithSummary("Send a sample payment")
+            .WithDescription("Builds a sample $42.00 Stripe event, signs it and sends it through the same intake as a real webhook. Keep the `paymentRef` it answers with for the other Demo endpoints.")
+            .Produces<DemoSendResult>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .TakesBody(
+                "Which event to send first.",
+                ("A normal charge", """{ "scenario": "charge" }"""),
+                ("The refund before its charge", """{ "scenario": "refund-first" }"""))
+            .Answers(StatusCodes.Status200OK, "Sent. `httpStatus` is the answer a provider would get.", SentExample)
+            .Answers(StatusCodes.Status400BadRequest, "Unknown scenario.")
+            .Answers(StatusCodes.Status429TooManyRequests, TooMany)
+            .Answers(StatusCodes.Status503ServiceUnavailable, "The demo isn't available right now.");
+
+        demo.MapGet("/payments/{paymentRef}", GetAsync).RequireRateLimiting(ReadPolicy)
+            .WithName("GetDemoPayment")
+            .WithSummary("See where a sample payment stands")
+            .WithDescription("The payment as the ledger has it and each event sent for it. The worker sleeps when idle, so the first event can stay `Pending` for up to a minute.")
+            .Produces<DemoView>()
+            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .Takes("paymentRef", RefMeaning)
+            .Answers(StatusCodes.Status200OK, "The payment and its events. `payment` is null until a charge has been applied.", ViewExample)
+            .Answers(StatusCodes.Status404NotFound, NotADemo)
+            .Answers(StatusCodes.Status429TooManyRequests, TooMany);
+
+        demo.MapPost("/payments/{paymentRef}/resend", ResendAsync).RequireRateLimiting(WritePolicy)
+            .WithName("ResendDemoEvent")
+            .WithSummary("Send the same event again")
+            .WithDescription("Repeats the first event byte for byte, as Stripe does when it retries. HookLedger answers `duplicate` and stores nothing.")
+            .Produces<DemoSendResult>()
+            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .Takes("paymentRef", RefMeaning)
+            .Answers(StatusCodes.Status200OK, "Recognised as a copy.", """{ "paymentRef": "ch_demo_e68ac78bbb7618be", "eventType": "charge.succeeded", "result": "duplicate", "httpStatus": 200 }""")
+            .Answers(StatusCodes.Status404NotFound, NotADemo)
+            .Answers(StatusCodes.Status429TooManyRequests, TooMany);
+
+        demo.MapPost("/payments/{paymentRef}/charge", SendLateChargeAsync).RequireRateLimiting(WritePolicy)
+            .WithName("SendDemoLateCharge")
+            .WithSummary("Send the late charge")
+            .WithDescription("The second half of a `refund-first` run: the charge the refund was waiting for. Once it is applied, the refund follows by itself.")
+            .Produces<DemoSendResult>()
+            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .Takes("paymentRef", RefMeaning)
+            .Answers(StatusCodes.Status200OK, "Sent.", SentExample)
+            .Answers(StatusCodes.Status404NotFound, "Not a `refund-first` payment, or it is older than an hour and has been deleted.")
+            .Answers(StatusCodes.Status429TooManyRequests, TooMany);
 
         return app;
     }

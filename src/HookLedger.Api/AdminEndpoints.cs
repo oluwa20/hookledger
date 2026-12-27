@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text;
 using HookLedger.Data;
@@ -14,13 +15,65 @@ public static class AdminEndpoints
 {
     public const string KeyHeader = "X-Admin-Key";
 
+    private const string PaymentExample =
+        """
+        {
+          "provider": "Stripe", "paymentRef": "ch_1QExample", "status": "Refunded",
+          "amountMinor": 4200, "refundedMinor": 4200, "currency": "usd", "customerRef": "cus_Example",
+          "events": [
+            { "id": 127, "providerEventId": "evt_1QRefund", "eventType": "charge.refunded", "status": "Applied", "attempts": 2, "note": null },
+            { "id": 128, "providerEventId": "evt_1QCharge", "eventType": "charge.succeeded", "status": "Applied", "attempts": 1, "note": null }
+          ]
+        }
+        """;
+
+    private const string EventsExample =
+        """
+        [
+          { "id": 129, "providerEventId": "evt_1QEarly", "eventType": "charge.refunded", "status": "Parked", "attempts": 1, "note": "Refund arrived before its payment." }
+        ]
+        """;
+
     public static IEndpointRouteBuilder MapAdminEndpoints(this IEndpointRouteBuilder app)
     {
-        var admin = app.MapGroup("/admin").AddEndpointFilter(RequireAdminKeyAsync);
+        var admin = app.MapGroup("/admin").AddEndpointFilter(RequireAdminKeyAsync).WithTags(ApiDocs.AdminTag);
 
-        admin.MapGet("/payments/{provider}/{paymentRef}", GetPaymentAsync);
-        admin.MapGet("/events", ListEventsAsync);
-        admin.MapPost("/events/{id:long}/replay", ReplayAsync);
+        admin.MapGet("/payments/{provider}/{paymentRef}", GetPaymentAsync)
+            .WithName("GetPayment")
+            .WithSummary("Look up a payment")
+            .WithDescription("The payment's current state and every event behind it, oldest first.")
+            .Produces<PaymentDetails>()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status404NotFound)
+            .NeedsAdminKey()
+            .Takes("provider", "Who took the payment.", "stripe", "stripe", "lemonsqueezy")
+            .Takes("paymentRef", "The provider's id for the payment.", "ch_1QExample")
+            .Answers(StatusCodes.Status200OK, "The payment and its events.", PaymentExample)
+            .Answers(StatusCodes.Status404NotFound, "No payment and no events with that id.");
+
+        admin.MapGet("/events", ListEventsAsync)
+            .WithName("ListEvents")
+            .WithSummary("List recent events")
+            .WithDescription("The newest 100 events, newest first. Add a status to narrow it down, such as the ones that failed.")
+            .Produces<IReadOnlyList<EventSummary>>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .NeedsAdminKey()
+            .Takes("status", "Only events in this state. Leave it out for all of them.", null, [.. Enum.GetNames<WebhookStatus>()])
+            .Answers(StatusCodes.Status200OK, "The events.", EventsExample)
+            .Answers(StatusCodes.Status400BadRequest, "Unknown status.");
+
+        admin.MapPost("/events/{id:long}/replay", ReplayAsync)
+            .WithName("ReplayEvent")
+            .WithSummary("Replay an event")
+            .WithDescription("Sends a stored event back through the worker, for example after fixing what made it fail. The payment rules give the same result however often an event runs.")
+            .Produces<ReplayReceipt>(StatusCodes.Status202Accepted)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status404NotFound)
+            .NeedsAdminKey()
+            .Takes("id", "The event's id in HookLedger, from the events list.")
+            .Answers(StatusCodes.Status202Accepted, "Back in the queue.", """{ "id": 128, "status": "queued for replay" }""")
+            .Answers(StatusCodes.Status404NotFound, "No event with that id.");
 
         return app;
     }
@@ -65,17 +118,15 @@ public static class AdminEndpoints
             return Results.NotFound();
         }
 
-        return Results.Ok(new
-        {
-            provider = p.ToString(),
+        return Results.Ok(new PaymentDetails(
+            p.ToString(),
             paymentRef,
-            status = payment?.Status.ToString() ?? "NotYetSeen",
-            amountMinor = payment?.AmountMinor,
-            refundedMinor = payment?.RefundedMinor,
-            currency = payment?.Currency,
-            customerRef = payment?.CustomerRef,
-            events,
-        });
+            payment?.Status.ToString() ?? "NotYetSeen",
+            payment?.AmountMinor,
+            payment?.RefundedMinor,
+            payment?.Currency,
+            payment?.CustomerRef,
+            events));
     }
 
     private static async Task<IResult> ListEventsAsync(string? status, LedgerDbContext db, CancellationToken cancellationToken)
@@ -118,8 +169,26 @@ public static class AdminEndpoints
             // The event is already reset to pending, so the sweep picks it up after its grace period.
         }
 
-        return Results.Accepted(value: new { id, status = "queued for replay" });
+        return Results.Accepted(value: new ReplayReceipt(id, "queued for replay"));
     }
 
-    private sealed record EventSummary(long Id, string ProviderEventId, string EventType, string Status, int Attempts, string? Note);
+    public sealed record PaymentDetails(
+        string Provider,
+        string PaymentRef,
+        [property: Description("NotYetSeen when only an early event, such as a refund, has arrived.")] string Status,
+        [property: Description("In the currency's smallest unit, so 4200 is $42.00.")] long? AmountMinor,
+        [property: Description("How much of it has been refunded, in the same unit.")] long? RefundedMinor,
+        string? Currency,
+        string? CustomerRef,
+        IReadOnlyList<EventSummary> Events);
+
+    public sealed record EventSummary(
+        long Id,
+        string ProviderEventId,
+        string EventType,
+        [property: Description("Pending, Applied, Ignored, Parked or Failed.")] string Status,
+        int Attempts,
+        [property: Description("Why it was parked, ignored or failed, when there is something to say.")] string? Note);
+
+    public sealed record ReplayReceipt(long Id, string Status);
 }
