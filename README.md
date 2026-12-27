@@ -13,7 +13,7 @@ send a sample payment, a duplicate, or a refund that arrives before its charge,
 and watch each one go through the real pipeline on Azure. The first run after a
 quiet spell can take up to a minute while the worker wakes from zero.
 
-[![The demo page: a refund that arrived before its charge hangs aside while the late charge is checked](docs/demo.png)](https://ca-hookledger-api-dev.mangowave-fd6407b7.germanywestcentral.azurecontainerapps.io/)
+[![The demo page: one $42 payment is recorded as $84 without HookLedger and as $42 with it](docs/demo.png)](https://ca-hookledger-api-dev.mangowave-fd6407b7.germanywestcentral.azurecontainerapps.io/)
 
 **[Open the API in Swagger](https://ca-hookledger-api-dev.mangowave-fd6407b7.germanywestcentral.azurecontainerapps.io/swagger/index.html)**:
 every endpoint with its examples and answers. The demo ones run live from the page, with no key.
@@ -31,10 +31,10 @@ queue, to the database. It runs inside Azure's free allowances, including the
 
 The
 [live demo page](https://ca-hookledger-api-dev.mangowave-fd6407b7.germanywestcentral.azurecontainerapps.io/)
-is the app's own home page. Each event is a slip on a hook that rides a rail
-through the signature check, the queue and the worker, into the ledger. The server
-builds each sample Stripe event, signs it with the real secret and sends it
-through the same intake as a real webhook, so the secret never reaches the
+is the app's own home page. It shows two sets of records side by side: what a shop
+would keep if it trusted every message, and what HookLedger keeps. The second one is
+live. The server builds each sample Stripe event, signs it with the real secret and
+sends it through the same intake as a real webhook, so the secret never reaches the
 browser. Visitors can only read the demo payments, each visitor gets a few sends a
 minute, everyone together gets 500 an hour, and demo rows are deleted after an
 hour.
